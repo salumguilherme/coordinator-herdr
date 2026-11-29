@@ -1,7 +1,7 @@
 // Claude Code reports `working` while it sits at its prompt with background commands still
 // running, with the message "N shells still running", and reports each command as a record
-// keyed by its task ID. A command that only waits until it is stopped, such as the fleet
-// watcher, declares itself with a `fleet.waiting.<task ID>` label on its agent's terminal.
+// keyed by its task ID. A command that only waits until it is stopped, such as a watcher,
+// declares itself with a `fleet.waiting.<task ID>` label on its agent's terminal.
 const WAITING_LABEL_PREFIX = "fleet.waiting.";
 const AT_PROMPT_WITH_SHELLS = /^(\d+) shells? still running$/;
 

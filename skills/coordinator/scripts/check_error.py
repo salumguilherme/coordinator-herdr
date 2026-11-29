@@ -1,2 +1,0 @@
-class CheckError(Exception):
-    pass
