@@ -29,7 +29,7 @@ The window is Herdr's `main` layout with three of its sidebar mods replaced. Lef
 - The row has no Herdr logo or name. Two 26px buttons sit at its right end, each with a 15px icon in `muted`.
 - The first button is search. The second is the sidebar toggle.
 - On macOS in a window, the row starts 76px from the left to leave room for the window buttons.
-- When a newer version of the layout exists, an 8px dot in `accent` sits left of search, centered in a 26px button like the other two. On the rail it waits until the sidebar is widened. Clicking it opens a 340×206px popup. The popup says which version is out and which one is installed, and shows the line "Update the Coordinator layout from herdr.dev/layouts/petekp/coordinator--herdr" with a Copy button. Copy puts that line on the clipboard and closes the popup.
+- When a newer version of the layout exists, an 8px dot in `accent` sits left of search, centered in a 26px button like the other two. On the rail it waits until the sidebar is widened. Clicking it opens a 340×206px popup. The popup says which version is out and which one is installed, and shows the line "Update the Coordinator layout from https://github.com/salumguilherme/coordinator-herdr/tree/main/herdr" with a Copy button. Copy puts that line on the clipboard and closes the popup.
 
 ### Spaces
 
@@ -261,7 +261,7 @@ This layout adds the rest.
 - On Connect, it runs `hc machine rm <name> --json`. Then it runs `hc machine add` with the saved target, and with `--via`, `--name`, `--session` and `--temp` as that machine had them.
 - The spaces mod watches each local repo's git folder with `watchFolder`. That folder is outside the mod's own folder.
 - The three mods load icons from the shipped `workspace-chrome` mod's folder. No mod reads any other file.
-- The top row uses `fetch` for one GET of `https://raw.githubusercontent.com/petekp/coordinator/main/herdr/mods/coordinator-topbar/main.js`, a few kilobytes. It reads the number in the line `const LAYOUT_VERSION = <n>;` and compares it with its own.
+- The top row uses `fetch` for one GET of `https://raw.githubusercontent.com/salumguilherme/coordinator-herdr/main/herdr/mods/coordinator-topbar/main.js`, a few kilobytes. It reads the number in the line `const LAYOUT_VERSION = <n>;` and compares it with its own.
   - It checks when the window starts, then every hour, and fetches only when the last good check is a day old. A last check dated in the future counts as a day old.
   - A failed check shows nothing: no network, a non-200 answer, or a file without that line. The next hourly tick tries again.
   - With `CHECK_FOR_UPDATES` set to `false`, it never fetches and never shows the dot.
@@ -333,7 +333,7 @@ This layout adds the rest.
 
 The version is `LAYOUT_VERSION` in `mods/coordinator-topbar/main.js`. It goes up by one in each change to this layout that should reach installed copies. To update an installed copy:
 
-1. Read the installed copy's `LAYOUT_VERSION`, and the one on the `main` branch of [petekp/coordinator](https://github.com/petekp/coordinator). Stop if they match. An installed copy without `LAYOUT_VERSION` was installed before version 1. Treat each of its files as edited in step 4.
+1. Read the installed copy's `LAYOUT_VERSION`, and the one on the `main` branch of [salumguilherme/coordinator-herdr](https://github.com/salumguilherme/coordinator-herdr). Stop if they match. An installed copy without `LAYOUT_VERSION` was installed before version 1. Treat each of its files as edited in step 4.
 2. From a clone of the repo, run `git pull` in it. Otherwise clone the repo to a temporary folder.
 3. Find the files of the installed version: `git log -S"const LAYOUT_VERSION = <installed>;" --format=%H -- herdr/mods/coordinator-topbar/main.js`. The oldest commit it lists is that version.
 4. For each file the layout installed, apply the renames made at install to that version's file. Then compare it with the installed file.

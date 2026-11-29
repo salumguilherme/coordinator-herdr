@@ -13,7 +13,7 @@ import { theme, run, window, shared, setShared, layout, checking, props, openOve
 const LAYOUT_VERSION = 2;
 // false: never contact GitHub and never show that an update exists.
 const CHECK_FOR_UPDATES = true;
-const LATEST_URL = "https://raw.githubusercontent.com/petekp/coordinator/main/herdr/mods/coordinator-topbar/main.js";
+const LATEST_URL = "https://raw.githubusercontent.com/salumguilherme/coordinator-herdr/main/herdr/mods/coordinator-topbar/main.js";
 const LATEST_KEY = "coordinator.latest";
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -56,7 +56,7 @@ function toggleSidebar() {
   run("layout.resize", { id: "sidebar", px: narrow() ? (shared("sidebar.width") ?? 268) : window()?.platform === "macos" ? 76 : 44 });
 }
 
-const UPDATE_PROMPT = "Update the Coordinator layout from herdr.dev/layouts/petekp/coordinator--herdr";
+const UPDATE_PROMPT = "Update the Coordinator layout from https://github.com/salumguilherme/coordinator-herdr/tree/main/herdr";
 const openUpdatePopup = () => openOverlay({ mod: "coordinator-topbar", kind: "popup", at: "pointer", width: 340, height: 206, props: { updatePopup: true } });
 
 function updatePopup(t) {
