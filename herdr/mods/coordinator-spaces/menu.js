@@ -7,11 +7,8 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { run, props, closeOverlay, openOverlay, theme, keys, spaces, panes, exec, shared } from "herdr";
-import { PALETTE, spaceColor, readableOn } from "./tile.js";
+import { PALETTE, COLOURS, spaceColor, readableOn } from "./tile.js";
 import { kept, forgetSpace, reopen, setColor, clearIcon, requestIcon } from "./keep.js";
-
-// A few fixed colours beside the theme's own six.
-const EXTRA = ["#f97316", "#eab308", "#22c55e", "#3b82f6", "#8b5cf6", "#ec4899"];
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 function place(s) {
@@ -124,7 +121,7 @@ export class SpaceMenu {
       .child(div().text_size(11).text_color(t.dim).child(kind.includes(".") ? shortcut(kind, args) : ""));
   }
 
-  // Back to the list, and the swatches: the theme's six, then the fixed ones.
+  // Back to the list, and the swatches: the theme's six, then 24 fixed ones in rows of six.
   colours(t) {
     const id = props()?.spaceMenu;
     const now = (shared("space.colors") ?? {})[id] ?? PALETTE[0];
@@ -160,7 +157,7 @@ export class SpaceMenu {
         .child(svg("mods/workspace-chrome/chevron-left.svg").size(14).flex_none().text_color(t.muted))
         .child(div().flex_1().child("Change colour")))
       .child(h_flex().px(8).pt(4).pb(5).flex_wrap().gap(7).children(PALETTE.map(swatch)))
-      .child(h_flex().px(8).pb(5).flex_wrap().gap(7).children(EXTRA.map((c, i) => swatch(c, PALETTE.length + i))));
+      .children([0, 6, 12, 18].map((r) => h_flex().px(8).pb(5).flex_wrap().gap(7).children(COLOURS.slice(r, r + 6).map((c, i) => swatch(c, PALETTE.length + r + i)))));
   }
 
   render(cx) {

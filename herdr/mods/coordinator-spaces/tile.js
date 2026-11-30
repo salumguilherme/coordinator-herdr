@@ -9,6 +9,14 @@ import { shared, appHome } from "herdr";
 
 export const PALETTE = ["ansi6", "ansi3", "ansi4", "ansi5", "ansi2", "ansi1"];
 
+// 24 solid, saturated colours beside the theme's own six (older saved hexes stay among them).
+export const COLOURS = [
+  "#dc2626", "#e11d48", "#be185d", "#ec4899", "#c026d3", "#a21caf",
+  "#8b5cf6", "#7c3aed", "#9333ea", "#4f46e5", "#2563eb", "#3b82f6",
+  "#0ea5e9", "#06b6d4", "#14b8a6", "#10b981", "#22c55e", "#16a34a",
+  "#84cc16", "#6aab10", "#eab308", "#f59e0b", "#f97316", "#b45309",
+];
+
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const hex = (c) => "#" + c.map((v) => Math.round(v).toString(16).padStart(2, "0")).join("");
 const mix = (a, b, f) => hex(rgb(a).map((v, i) => v + (rgb(b)[i] - v) * f));
