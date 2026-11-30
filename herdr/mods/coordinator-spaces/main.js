@@ -601,7 +601,7 @@ export default class Spaces extends View {
     const sp = spaces();
     // Remember every space, and take a new one that is a closed one again before it is given a colour.
     const ps = panes();
-    keep.sync(sp, (s) => s.folder || place(s, ps));
+    keep.sync(sp, (s) => place(s, ps));
     // Colours of closed spaces the list keeps stay; only forgotten spaces lose theirs.
     const ids = new Set([...sp.map(p => p.id), ...keep.kept().map(e => e.id)]);
     const colors = Object.fromEntries(Object.entries(shared("space.colors") ?? {}).filter(([id]) => ids.has(id)));

@@ -2,7 +2,7 @@
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { spaces, focused, run, openOverlay, closeOverlay, props, knownAgents } from "herdr";
+import { spaces, panes, focused, run, openOverlay, closeOverlay, props, knownAgents } from "herdr";
 import { spaceTile } from "./tile.js";
 import { icon } from "./icon.js";
 
@@ -14,6 +14,15 @@ const NAME_FIELD_HEIGHT = 38;
 
 // Only spaces on the machine the window runs on: a null machine.
 const localSpaces = () => spaces().filter((s) => !s.machine).slice(0, MAX_SPACES);
+
+// Where a space is now: its first terminal's live folder, else where it was made. The made-in
+// folder (space.folder) goes stale once someone cd's, so it is only the fallback.
+function spaceFolder(id) {
+  const s = spaces().find((x) => x.id === id);
+  if (!s) return undefined;
+  const tabs = new Set((s.tabs ?? []).map((c) => c.id));
+  return panes().find((p) => tabs.has(p.tab) && p.cwd)?.cwd || s.folder || undefined;
+}
 
 async function installedPrograms() {
   try {
@@ -59,7 +68,7 @@ export function newMenu(t, view) {
   const heading = (text) => div().px(8).pt(4).pb(6).text_size(11).text_color(t.dim).child(text);
   const start = (program) => {
     const name = view.name.value().trim() || undefined;
-    run("tab.new", { name, space: view.space, folder: spaces().find((s) => s.id === view.space)?.folder || undefined, argv: program.run });
+    run("tab.new", { name, space: view.space, folder: spaceFolder(view.space), argv: program.run });
     closeOverlay(props().overlay);
   };
   return v_flex().w_full().p(5).bg(t.popover).text_size(12.8)
