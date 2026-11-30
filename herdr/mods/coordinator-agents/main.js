@@ -2,7 +2,7 @@
 // Opened with mod.open (Cmd-K), it's the agent jumper: the top-level agents, in the list's order.
 
 import { View, div, svg } from "gpui-kit";
-import { spaceTile } from "./tile.js";
+import { spaceTile, spaceColor } from "./tile.js";
 import { icon } from "./icon.js";
 import { leadPanes, title } from "./tab-names.js";
 import { headerButton, initNewMenu, loadPrograms, newMenu } from "./new-agent.js";
@@ -463,7 +463,7 @@ export default class Agents extends View {
     const st = kidStatus(k, this.listed);
     const on = k.address === shown;
     const bright = on || needsUser(this.listed.get(k.address) ?? k.status, this.labelsOf.get(k.address));
-    const pic = icon(k.program, 14, bright ? t.foreground : t.muted, true);
+    const pic = icon(k.program, 14, bright ? t.foreground : t.muted);
     // A sub-agent's questions go to its coordinator, so a blocked sub-agent gets a plain dot, never "Needs you".
     const blockedDot = div().size(7).mx(3).flex_none().rounded(4).bg(t.blocked);
     return h_flex()
@@ -568,7 +568,7 @@ export default class Agents extends View {
     };
 
     const row = (a, i, subs = []) => {
-      const pic = icon(a.program, 16, t.foreground);
+      const pic = icon(a.program, 16, spaceColor(t, a.space, this.colorOf.get(a.address)), true);
       // An agent on another machine (`vps/t7`) says which.
       const machine = a.address.includes("/") ? a.address.split("/")[0] : null;
       if (collapsed) {

@@ -2,7 +2,7 @@
 // color for the space, a subtle top-to-bottom gradient, and a letter dark or
 // light enough to read on it.
 
-import { div, svg, Background, PathBuilder } from "gpui-kit";
+import { div, svg, image, Background, PathBuilder } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { shared } from "herdr";
 
@@ -42,6 +42,7 @@ export function spaceTile(t, { id, name, color, icon }, size = 18) {
   const base = spaceColor(t, id, color);
   const fill = Background.linear_gradient(180, Background.stop(mix(base, "#ffffff", 0.2), 0), Background.stop(mix(base, "#000000", 0.12), 1));
   const dark = luminance(base) > 0.3;
+  const picture = icon ? null : (shared("space.icons") ?? {})[id];
   const letter = dark ? mix(base, "#000000", 0.8) : mix(base, "#ffffff", 0.92);
   return div()
     .relative()
@@ -51,6 +52,8 @@ export function spaceTile(t, { id, name, color, icon }, size = 18) {
     .child(h_flex().absolute().top(0).left(0).size_full().items_center().justify_center()
       .child(icon
         ? svg(icon).size(size * 0.62).text_color(letter)
+        : picture
+        ? image(picture).size_full().rounded(size * 0.28)
         : div().font_family(".SystemUIFont").text_size(size * 0.6).font_weight(700).text_color(letter)
           .child([...(name || "?")][0].toUpperCase())));
 }
