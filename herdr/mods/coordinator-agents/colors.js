@@ -12,7 +12,17 @@
 
 export const LABEL = "herdr.color";
 
-export const COUNT = 12;
+const DERIVED = 12; // slots 0..11: the theme-derived colours, kept so saved indexes stay the same
+
+// Slots 12..35: solid saturated colours, the same on every theme.
+const FIXED = [
+  "#dc2626", "#e11d48", "#be185d", "#ec4899", "#c026d3", "#a21caf",
+  "#8b5cf6", "#7c3aed", "#9333ea", "#4f46e5", "#2563eb", "#3b82f6",
+  "#0ea5e9", "#06b6d4", "#14b8a6", "#10b981", "#22c55e", "#16a34a",
+  "#84cc16", "#6aab10", "#eab308", "#f59e0b", "#f97316", "#b45309",
+];
+
+export const COUNT = DERIVED + FIXED.length;
 
 const ANSI = ["ansi4", "ansi3", "ansi2", "ansi5", "ansi1", "ansi6"]; // blue, yellow, green, magenta, red, cyan: warm and cool in turn
 
@@ -51,7 +61,7 @@ export function palette(t) {
   const gaps = anchors.map((a, i) => (i < last ? anchors[i + 1].hsl[0] - a.hsl[0] : 1 - (a.hsl[0] - anchors[0].hsl[0])));
   // Hand each extra slot to the gap whose pieces would stay widest.
   const fills = anchors.map(() => 0);
-  for (let n = base.length; n < COUNT; n++) {
+  for (let n = base.length; n < DERIVED; n++) {
     let best = 0;
     for (let i = 1; i < gaps.length; i++) if (gaps[i] / (fills[i] + 1) > gaps[best] / (fills[best] + 1)) best = i;
     fills[best]++;
@@ -65,7 +75,7 @@ export function palette(t) {
     }
   });
   // Interleave the extra hues so neighboring slots differ.
-  const colors = [...base, ...[0, 3, 1, 4, 2, 5].map((i) => between[i])];
+  const colors = [...base, ...[0, 3, 1, 4, 2, 5].map((i) => between[i]), ...FIXED];
   cached = { key, colors };
   return colors;
 }
