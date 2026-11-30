@@ -568,7 +568,7 @@ export default class Agents extends View {
     };
 
     const row = (a, i, subs = []) => {
-      const pic = icon(a.program, 16, spaceColor(t, a.space, this.colorOf.get(a.address)), true);
+      const pic = icon(a.program, 16, spaceColor(t, a.space), true);
       // An agent on another machine (`vps/t7`) says which.
       const machine = a.address.includes("/") ? a.address.split("/")[0] : null;
       if (collapsed) {

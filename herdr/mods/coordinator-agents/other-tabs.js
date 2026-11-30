@@ -55,7 +55,7 @@ export function tabRow(t, o, { lines = null, showSpace = false } = {}) {
   const { tab, space, lead, name } = o;
   const on = tab.id === focused()?.tab;
   const size = lines ? 14 : 16;
-  const pic = (lead?.program?.shell ? null : icon(lead?.program, size, t.muted, true)) ?? svg("mods/workspace-chrome/terminal.svg").size(size).flex_none().text_color(t.dim);
+  const pic = (lead?.program?.shell ? null : icon(lead?.program, size, t.muted)) ?? svg("mods/workspace-chrome/terminal.svg").size(size).flex_none().text_color(t.dim);
   const machine = lines ? null : space.machine;
   const label = v_flex().flex_1().min_w(0).justify_center()
     .child(div().truncate().text_color(on ? t.foreground : t.muted).child(name))
