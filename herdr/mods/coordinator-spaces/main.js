@@ -5,8 +5,10 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout } from "herdr";
+import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, props } from "herdr";
 import { spaceTile, PALETTE } from "./tile.js";
+import { SpaceMenu } from "./menu.js";
+import * as keep from "./keep.js";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -75,6 +77,12 @@ export function tone(t, status) {
 
 export default class Spaces extends View {
   init(_props, cx) {
+    // A right-click on a space opens another copy of this mod as its popup (see menu()).
+    if (props()?.spaceMenu) {
+      this.popup = new SpaceMenu();
+      return this.popup.init(cx);
+    }
+    this.auditing = false;
     this.git = {}; // where() -> { name, branch, ahead, behind, repo, linked }, null: not a repo
     this.checked = {}; // where() -> when it was last looked at
     this.unsure = new Set(); // where()s git couldn't answer for (a machine away)
@@ -110,6 +118,14 @@ export default class Spaces extends View {
     for (const s of sp) if (!this.shown.has(s.id)) this.born[s.id] ??= now;
     const due = this.due(now, sp, panes());
     if (due.size) this.refreshGit(due, cx);
+    // The popup asks for the file chooser here: this copy lives as long as the list does.
+    const ask = keep.takeIconRequest();
+    if (ask) keep.chooseIcon(ask.id, [...sp, ...keep.kept()].find((s) => s.id === ask.id)?.name ?? "this space");
+    // Closed spaces whose folder is gone, and pictures whose file is, are forgotten.
+    if (!this.auditing && window().active) {
+      this.auditing = true;
+      keep.audit(sp, (m) => this.connected(m)).catch(() => {}).finally(() => { this.auditing = false; });
+    }
     if (sp.some((s) => !this.shown.has(s.id)) || this.orderingDue(now)) cx.notify();
   }
 
@@ -296,9 +312,22 @@ export default class Spaces extends View {
     });
   }
 
+  // Herdr's own menu mod can't take more items, so the popup is this mod's (menu.js): its
+  // items first, then colour, icon and remove. `w`: a space, or a closed one from the kept list.
   menu(w) {
     // A popup is as tall as its items; height is only the most.
-    openOverlay({ mod: "menu", kind: "popup", width: 200, height: 260, props: { tab: "space", target: { id: w.id } } });
+    openOverlay({ mod: "coordinator-spaces", kind: "popup", at: "pointer", width: 210, height: 340, props: { spaceMenu: w.id } });
+  }
+
+  // Whether a machine's spaces have been read, so one missing from them is really closed.
+  listed(machine) {
+    const layout = machines().find((m) => m.name === (machine ?? null))?.layout;
+    return machine ? layout === "ready" : (layout ?? "ready") === "ready";
+  }
+
+  // Whether a machine answers now: a folder is only called gone by a machine that can say so.
+  connected(machine) {
+    return !machine || (this.listed(machine) && this.machines.some((m) => m.name === machine && m.state === "connected"));
   }
 
   orderingDue(now) {
@@ -350,6 +379,9 @@ export default class Spaces extends View {
   grouped(t, collapsed) {
     const rows = this.ordered();
     const draw = (r) => (collapsed ? this.compact(r, t) : this.row(r, t));
+    // Spaces Herdr closed that the list still keeps, after the live ones of their machine.
+    const gone = keep.closed(spaces(), (m) => this.listed(m));
+    const drawGone = (e) => (collapsed ? this.compactGone(e, t) : this.goneRow(e, t));
     // Where the active space's row lands among the children this returns: the list scrolls by its direct
     // children, and machine headers, login notes and loading rows count too.
     this.activeAt = -1;
@@ -362,13 +394,15 @@ export default class Spaces extends View {
     };
     const loadingRow = m => h_flex().id(`machine-loading-${m ?? "local"}`).h(28).flex_none().px(collapsed ? 0 : 8).items_center().when(collapsed, el => el.justify_center()).text_size(12).text_color(t.dim).child(collapsed ? "…" : "Loading…");
     if (!remote.length) {
-      if (loading(null) && !rows.length) return [loadingRow(null)];
+      const here = gone.filter(e => !e.machine);
+      if (loading(null) && !rows.length && !here.length) return [loadingRow(null)];
       this.activeAt = rows.findIndex(r => r.w.active);
-      return rows.map(draw);
+      return [...rows.map(draw), ...here.map(drawGone)];
     }
     const machineNames = [null, ...remote];
     return machineNames.flatMap((m) => {
       const mine = rows.filter((r) => (r.w.machine ?? null) === m);
+      const closed = gone.filter((e) => (e.machine ?? null) === m);
       const repair = this.reconnecting[m];
       const machine = this.machines.find(k => k.name === m) ?? repair?.machine;
       const connected = !m || machine?.state === "connected";
@@ -421,7 +455,7 @@ export default class Spaces extends View {
             .text_size(11).text_color(t.foreground).bg(t.raised).cursor_pointer().hover(s => s.bg(t.hover))
             .on_click((_e, cx) => { cx.stop_propagation(); cx.write_to_clipboard(login); this.copiedLogin = login; cx.notify(); })
             .child(this.copiedLogin === login ? "Copied" : "Copy")))] : [];
-      const items = [cell(head), ...guidance, ...(folded ? [] : mine.length ? mine.map(draw) : [loading(m) ? loadingRow(m) : cell(empty)])];
+      const items = [cell(head), ...guidance, ...(folded ? [] : mine.length || closed.length ? [...mine.map(draw), ...closed.map(drawGone)] : [loading(m) ? loadingRow(m) : cell(empty)])];
       const first = folded ? -1 : mine.findIndex(r => r.w.active);
       if (first >= 0) this.activeAt = before + 1 + guidance.length + first;
       before += items.length;
@@ -506,6 +540,43 @@ export default class Spaces extends View {
       );
   }
 
+  // A space Herdr closed that stays in the list: dimmed, and a click opens it again at its folder.
+  goneRow(e, t) {
+    return v_flex()
+      .id(`space-gone-${e.id}`)
+      .px(8)
+      .h(rowHeight({ tree: null }))
+      .flex_none()
+      .justify_center()
+      .rounded(8)
+      .cursor_pointer()
+      .hover((s) => s.bg(t.hover))
+      .tooltip(e.folder ? `Closed. Click to open it again in ${e.folder}` : "Closed. Click to open it again")
+      .on_click(() => keep.reopen(e, spaces()))
+      .on_mouse_down("right", () => this.menu(e))
+      .child(h_flex()
+        .gap(9)
+        .items_center()
+        .child(div().flex_none().opacity(0.4).child(spaceTile(t, { id: e.id, name: e.name })))
+        .child(div().flex_1().min_w(SIDE_MIN).truncate().text_color(t.dim).child(e.name)));
+  }
+
+  compactGone(e, t) {
+    return railCell(h_flex()
+      .id(`space-gone-${e.id}`)
+      .w(RAIL_CELL)
+      .h(26)
+      .rounded(6)
+      .justify_center()
+      .items_center()
+      .cursor_pointer()
+      .hover((s) => s.bg(t.hover))
+      .tooltip(`${e.name}: closed. Click to open it again`)
+      .on_click(() => keep.reopen(e, spaces()))
+      .on_mouse_down("right", () => this.menu(e))
+      .child(div().opacity(0.4).child(spaceTile(t, { id: e.id, name: e.name }))));
+  }
+
   compact({ w, i }, t) {
     return railCell(h_flex()
       .id(`space-${w.id}`)
@@ -522,21 +593,26 @@ export default class Spaces extends View {
       .child(div().absolute().right(5).text_color(tone(t, w.status)).child(glyph(w.status))));
   }
 
-  render() {
+  render(cx) {
+    if (this.popup) return this.popup.render(cx);
     const t = theme();
     const collapsed = narrow();
     const palette = PALETTE;
     const sp = spaces();
-    const ids = new Set(sp.map(p => p.id));
-    const kept = Object.fromEntries(Object.entries(shared("space.colors") ?? {}).filter(([id]) => ids.has(id)));
-    let changed = Object.keys(kept).length !== Object.keys(shared("space.colors") ?? {}).length;
+    // Remember every space, and take a new one that is a closed one again before it is given a colour.
+    const ps = panes();
+    keep.sync(sp, (s) => s.folder || place(s, ps));
+    // Colours of closed spaces the list keeps stay; only forgotten spaces lose theirs.
+    const ids = new Set([...sp.map(p => p.id), ...keep.kept().map(e => e.id)]);
+    const colors = Object.fromEntries(Object.entries(shared("space.colors") ?? {}).filter(([id]) => ids.has(id)));
+    let changed = Object.keys(colors).length !== Object.keys(shared("space.colors") ?? {}).length;
     for (const p of sp) {
-      if (kept[p.id] || p.name === "~") continue;
-      const uses = c => Object.values(kept).filter(v => v === c).length;
-      kept[p.id] = palette.reduce((best, c) => uses(c) < uses(best) ? c : best);
+      if (colors[p.id] || p.name === "~") continue;
+      const uses = c => Object.values(colors).filter(v => v === c).length;
+      colors[p.id] = palette.reduce((best, c) => uses(c) < uses(best) ? c : best);
       changed = true;
     }
-    if (changed) setShared("space.colors", kept);
+    if (changed) setShared("space.colors", colors);
     const list = this.grouped(t, collapsed);
     // Bring the active space into view when it, or its place in the list, changes; a row already in view stays put.
     const active = sp.find(p => p.active)?.id;
