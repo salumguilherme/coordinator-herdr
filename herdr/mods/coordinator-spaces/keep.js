@@ -109,11 +109,11 @@ export function sync(sp, folderOf) {
   if (!same(forget, shared(FORGET) ?? {})) setShared(FORGET, forget);
 }
 
-// Kept spaces Herdr no longer reports, in their old order. `ready(machine)`: that
+// Kept spaces Herdr no longer reports, alphabetical by name (case-insensitive). `ready(machine)`: that
 // machine's spaces were read, so a space missing from it is really closed.
 export function closed(sp, ready) {
   const live = new Set(sp.map((s) => s.id));
-  return kept().filter((e) => !live.has(e.id) && ready(e.machine)).sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+  return kept().filter((e) => !live.has(e.id) && ready(e.machine)).sort((a, b) => String(a.name).toLowerCase().localeCompare(String(b.name).toLowerCase()) || (a.index ?? 0) - (b.index ?? 0));
 }
 
 // "Remove from list": forgets the space, closing it first when it is live. The list
