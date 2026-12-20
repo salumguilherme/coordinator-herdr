@@ -133,14 +133,7 @@ function reviveFailed(entry, why) {
 export function reopen(entry, sp) {
   const args = { machine: entry.machine ?? "", ...(entry.folder ? { folder: entry.folder } : {}), ...(entry.named ? { name: entry.name } : {}) };
   setShared(REVIVE, { id: entry.id, machine: entry.machine ?? null, folder: args.folder ?? null, name: args.name ?? null, before: sp.map((s) => s.id), at: Date.now() });
-  const asked = run("space.new", args);
-  if (asked && typeof asked.catch === "function") {
-    asked.catch(() => {
-      if (shared(REVIVE)?.id !== entry.id) return;
-      setShared(REVIVE, null);
-      reviveFailed(entry, "Herdr refused the request.");
-    });
-  }
+  run("space.new", args);
 }
 
 export function setColor(id, value) {
