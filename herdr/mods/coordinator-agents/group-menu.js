@@ -5,7 +5,8 @@
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { run, props, closeOverlay } from "herdr";
+import { run, props, closeOverlay, notify } from "herdr";
+import { outOfScopeChildren, blockedNotice } from "./close-guard.js";
 
 // Closes what `targets` (from Agents.groupTargets) lists, read now, not when the menu opened.
 // Herdr's own close commands, never confirmed: if it asks about a working terminal, it asks.
@@ -30,7 +31,10 @@ export function groupMenu(t, view) {
     // Recomputed here: the list may have changed since the menu opened.
     const targets = view.groupTargets(id);
     done();
-    closeAll(targets);
+    // Herdr ends a dependent child with its parent: if that would reach outside the targets, close nothing.
+    const outside = outOfScopeChildren(targets);
+    if (outside.length) notify(blockedNotice(outside));
+    else closeAll(targets);
   };
   return v_flex()
     .id("group-menu")
