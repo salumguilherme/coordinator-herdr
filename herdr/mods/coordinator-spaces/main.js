@@ -9,6 +9,7 @@ import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, set
 import { spaceTile, PALETTE } from "./tile.js";
 import { SpaceMenu } from "./menu.js";
 import * as keep from "./keep.js";
+import * as names from "./names.js";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -407,12 +408,14 @@ export default class Spaces extends View {
       const machine = this.machines.find(k => k.name === m) ?? repair?.machine;
       const connected = !m || machine?.state === "connected";
       const rebuilt = this.rebuilt(machine) || !!repair;
+      const shownM = names.machine(m); // names: what is drawn; m stays real for ids and commands
       const login = machine?.state === "needs_login" ? `hc machine login ${m}` : null;
+      const shownLogin = login && `hc machine login ${shownM}`; // names: drawn only
       const folded = this.folded.has(m);
       const icon = svg(`mods/workspace-chrome/${m ? "server" : "monitor"}.svg`).size(13).flex_none();
       const badge = div().absolute().right(-3).bottom(-2).size(6).rounded(3).border_1().border_color(t.chrome).bg(connected ? t.ansi2 : t.dim);
       const head = h_flex().id(`machine-${m ?? "local"}`).h(26).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().text_size(11).text_color(t.dim)
-        .when(collapsed, el => el.mt(4).w(RAIL_CELL).justify_center().rounded(6).tooltip(login ? `${m} needs a login: run ${login}. Click for Copy.` : m ? `${m} · ${connected ? "connected" : (machine?.state ?? "asleep").replace(/_/g, " ")}` : "This computer"))
+        .when(collapsed, el => el.mt(4).w(RAIL_CELL).justify_center().rounded(6).tooltip(login ? `${shownM} needs a login: run ${shownLogin}. Click for Copy.` : m ? `${shownM} · ${connected ? "connected" : (machine?.state ?? "asleep").replace(/_/g, " ")}` : "This computer"))
         .cursor_pointer().hover(s => s.bg(t.hover))
         .on_click((_e, cx) => {
           if (collapsed && login) { run("app.settings", { section: "machines" }); return; }
@@ -425,7 +428,7 @@ export default class Spaces extends View {
           .on_click((_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "machine-add", kind: "dialog", width: 560 }); }).child("⚠")))
         .when(!collapsed, el => el.child(icon))
         .when(collapsed, el => el.child(div().relative().flex_none().child(icon).when(Boolean(m), el => el.child(badge))))
-        .when(!collapsed, el => el.child(div().flex_1().truncate().child(m ?? "This computer"))
+        .when(!collapsed, el => el.child(div().flex_1().truncate().child(shownM ?? "This computer"))
           .when(!connected && !rebuilt && !login, el => el.child(div().flex_none().child((machine?.state ?? "asleep").replace(/_/g, " "))))
           .when(rebuilt, el => el.child(h_flex().flex_none().gap(3).items_center()
             .child(div().max_w(140).truncate().child(repair?.error || "rebuilt ·"))
@@ -441,7 +444,7 @@ export default class Spaces extends View {
       const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(28).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().rounded(7)
         .text_size(12).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
         .on_click(() => run("space.new", { machine: m ?? "" }))
-        .when(collapsed, el => el.w(RAIL_CELL).rounded(6).justify_center().tooltip(`New space on ${m ?? "this computer"}`)
+        .when(collapsed, el => el.w(RAIL_CELL).rounded(6).justify_center().tooltip(`New space on ${shownM ?? "this computer"}`)
           .child(h_flex().size(18).rounded(5).border_1().border_color(t.dim).items_center().justify_center()
             .child(svg("mods/workspace-chrome/plus.svg").size(10))))
         .when(!collapsed, el => el.child(svg("mods/workspace-chrome/plus.svg").size(12)).child("New space there"));
@@ -450,7 +453,7 @@ export default class Spaces extends View {
       const guidance = !collapsed && login ? [v_flex().px(8).pb(6).gap(3).flex_none()
         .child(div().text_size(11).text_color(t.blocked).child("needs a login: run"))
         .child(h_flex().gap(5).items_center()
-          .child(div().flex_1().min_w(0).truncate().tooltip(login).text_size(11).text_color(t.muted).child(login))
+          .child(div().flex_1().min_w(0).truncate().tooltip(shownLogin).text_size(11).text_color(t.muted).child(shownLogin)) // names: Copy below keeps the real command
           .child(div().id(`machine-login-copy-${m}`).flex_none().px(5).py(2).rounded(4)
             .text_size(11).text_color(t.foreground).bg(t.raised).cursor_pointer().hover(s => s.bg(t.hover))
             .on_click((_e, cx) => { cx.stop_propagation(); cx.write_to_clipboard(login); this.copiedLogin = login; cx.notify(); })
@@ -473,6 +476,7 @@ export default class Spaces extends View {
     const branch = same(raw) || raw === "master" || raw === "main" ? "" : raw;
     const repo = tree || same(g.name) ? "" : g.name;
     const where = [repo, branch].filter(Boolean).join(" \u00b7 ");
+    const shown = [names.repo(repo), names.branch(branch)].filter(Boolean).join(" \u00b7 ");
     return h_flex()
       .flex_auto()
       .min_w(where ? SIDE_MIN : 0)
@@ -481,7 +485,7 @@ export default class Spaces extends View {
       .items_center()
       .text_size(11.5)
       .text_color(t.dim)
-      .when(Boolean(where), (el) => el.child(div().min_w(0).truncate().child(where)))
+      .when(Boolean(where), (el) => el.child(div().min_w(0).truncate().child(shown))) // names: drawn through names.js
       .when(g.ahead > 0, (el) => el.child(div().flex_none().text_color(t.ansi2).child(`\u2191${g.ahead}`)))
       .when(g.behind > 0, (el) => el.child(div().flex_none().text_color(t.ansi1).child(`\u2193${g.behind}`)));
   }
@@ -534,8 +538,8 @@ export default class Spaces extends View {
           .gap(9)
           .items_center()
           .when(Boolean(tree), el => el.pl(22).child(svg("mods/workspace-chrome/branch.svg").size(13).flex_none().text_color(t.dim)))
-          .when(!tree, el => el.child(spaceTile(t, w)))
-          .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(t.foreground).child(w.name))
+          .when(!tree, el => el.child(spaceTile(t, { ...w, name: names.space(w.name) }))) // names: the letter is the alias's
+          .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(t.foreground).child(names.space(w.name))) // names: drawn only
           .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
       );
   }
@@ -551,14 +555,14 @@ export default class Spaces extends View {
       .rounded(8)
       .cursor_pointer()
       .hover((s) => s.bg(t.hover))
-      .tooltip(e.folder ? `Closed. Click to open it again in ${e.folder}` : "Closed. Click to open it again")
+      .tooltip(e.folder ? `Closed. Click to open it again in ${names.path(e.folder, e.name)}` : "Closed. Click to open it again")
       .on_click(() => keep.reopen(e, spaces()))
       .on_mouse_down("right", () => this.menu(e))
       .child(h_flex()
         .gap(9)
         .items_center()
-        .child(div().flex_none().opacity(0.4).child(spaceTile(t, { id: e.id, name: e.name })))
-        .child(div().flex_1().min_w(SIDE_MIN).truncate().text_color(t.dim).child(e.name)));
+        .child(div().flex_none().opacity(0.4).child(spaceTile(t, { id: e.id, name: names.space(e.name) })))
+        .child(div().flex_1().min_w(SIDE_MIN).truncate().text_color(t.dim).child(names.space(e.name)))); // names: drawn only
   }
 
   compactGone(e, t) {
@@ -571,10 +575,10 @@ export default class Spaces extends View {
       .items_center()
       .cursor_pointer()
       .hover((s) => s.bg(t.hover))
-      .tooltip(`${e.name}: closed. Click to open it again`)
+      .tooltip(`${names.space(e.name)}: closed. Click to open it again`)
       .on_click(() => keep.reopen(e, spaces()))
       .on_mouse_down("right", () => this.menu(e))
-      .child(div().opacity(0.4).child(spaceTile(t, { id: e.id, name: e.name }))));
+      .child(div().opacity(0.4).child(spaceTile(t, { id: e.id, name: names.space(e.name) }))));
   }
 
   compact({ w, i }, t) {

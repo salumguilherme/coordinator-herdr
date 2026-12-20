@@ -124,10 +124,14 @@ Clone this repo first, unless it is already on their computer:
    Herdr's new default shortcuts stop arriving. The binding overrides any
    Cmd-K they bound in `global`. A Cmd-K in their `terminal` section still
    wins.
-4. Run `herdr-app check` on each mod you copied.
-5. Switching changes their window, so ask first. Then run
+4. The session usage in the status bar needs a SessionStart hook in `~/.claude/settings.json`
+   (for Claude Code) and/or `~/.gemini/config/hooks.json` (for Antigravity)
+   (see "Session usage" in the README). Tell them which settings file it edits,
+   and ask before adding it.
+5. Run `herdr-app check` on each mod you copied.
+6. Switching changes their window, so ask first. Then run
    `herdr-app do layout.switch --name coordinator`.
-6. If they declined the Inbox plugin in section 3, say that the sidebar's
+7. If they declined the Inbox plugin in section 3, say that the sidebar's
    counts stay empty without it, and offer it once more.
 
 The files are copies, so `git pull` does not update them. When the top row

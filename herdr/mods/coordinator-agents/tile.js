@@ -5,6 +5,7 @@
 import { div, svg, image, Background, PathBuilder } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { shared } from "herdr";
+import * as names from "./names.js";
 
 export const PALETTE = ["ansi6", "ansi3", "ansi4", "ansi5", "ansi2", "ansi1"];
 
@@ -55,5 +56,5 @@ export function spaceTile(t, { id, name, color, icon }, size = 18) {
         : picture
         ? image(picture).size_full().rounded(size * 0.28)
         : div().font_family(".SystemUIFont").text_size(size * 0.6).font_weight(700).text_color(letter)
-          .child([...(name || "?")][0].toUpperCase())));
+          .child([...(names.space(name) || "?")][0].toUpperCase()))); // names: the letter is the alias's
 }

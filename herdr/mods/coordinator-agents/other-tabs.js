@@ -3,6 +3,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { agents, panes, spaces, focused, run } from "herdr";
 import { icon } from "./icon.js";
 import { leadPanes, title } from "./tab-names.js";
+import * as names from "./names.js";
 
 export const OTHER_TABS_GROUP = "other-tabs";
 
@@ -58,14 +59,14 @@ export function tabRow(t, o, { lines = null, showSpace = false } = {}) {
   const pic = (lead?.program?.shell ? null : icon(lead?.program, size, t.muted)) ?? svg("mods/workspace-chrome/terminal.svg").size(size).flex_none().text_color(t.dim);
   const machine = lines ? null : space.machine;
   const label = v_flex().flex_1().min_w(0).justify_center()
-    .child(div().truncate().text_color(on ? t.foreground : t.muted).child(name))
-    .when(Boolean(machine), (el) => el.child(div().mt(-3).text_size(9.5).text_color(t.dim).truncate().child(machine)));
+    .child(div().truncate().text_color(on ? t.foreground : t.muted).child(names.label(name, lead?.program?.name))) // names: drawn only
+    .when(Boolean(machine), (el) => el.child(div().mt(-3).text_size(9.5).text_color(t.dim).truncate().child(names.machine(machine)))); // names: drawn only
   return (lines ? nestedRow(`tab-${tab.id}`, treeLines(t, lines)).child(div().mr(8).child(pic)) : h_flex().id(`tab-${tab.id}`).px(8).h(32).flex_none().rounded(8).items_center().gap(9).text_size(14).cursor_pointer().child(pic))
     .when(on, (el) => el.bg(t.selected))
     .hover((s) => s.bg(t.hover))
     .on_click(() => (lead ? run("pane.focus", { pane: lead.pane }) : run("tab.select", { id: tab.id })))
     .child(label)
-    .when(showSpace, (el) => el.child(div().flex_shrink(1).min_w(0).max_w(80).truncate().text_size(9.5).text_color(t.dim).child(space.name)));
+    .when(showSpace, (el) => el.child(div().flex_shrink(1).min_w(0).max_w(80).truncate().text_size(9.5).text_color(t.dim).child(names.space(space.name)))); // names: drawn only
 }
 
 // Under a pinned agent: a folded "n tabs" row that opens to that space's tabs.

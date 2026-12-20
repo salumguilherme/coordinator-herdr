@@ -44,6 +44,38 @@ at its start, which costs more than a built-in subagent.
 
 The layout works without the inbox plugin, but the counts stay empty.
 
+## Session usage
+
+Claude Code's `/usage` counts only its own session, and a child started
+with `hc run` is a separate session. The bottom status bar adds them up for the agent on screen, after the
+agent count: its own usage, its subagents' and the total, as an estimated
+USD figure at API list prices. Click it for one row per session.
+
+The same figures in a terminal:
+
+```sh
+python3 ~/.config/herdr-app/mods/coordinator-usage/usage.py   # inside Herdr
+python3 ~/.config/herdr-app/mods/coordinator-usage/usage.py --terminal t16
+```
+
+It needs a SessionStart hook in `~/.claude/settings.json` (for Claude Code) and/or
+`~/.gemini/config/hooks.json` (for Antigravity), which records which session started
+which, so a child stays counted after `hc rm`:
+
+```json
+"SessionStart": [{ "hooks": [{ "type": "command", "command": "python3 ~/.config/herdr-app/mods/coordinator-usage/usage.py hook" }] }]
+```
+
+For Antigravity (`~/.gemini/config/hooks.json`), `SessionStart` is a flat list under a hook name:
+
+```json
+{
+  "coordinator-usage": {
+    "SessionStart": [{ "type": "command", "command": "python3 ~/.config/herdr-app/mods/coordinator-usage/usage.py hook" }]
+  }
+}
+```
+
 ## Install
 
 Paste this into an agent running inside the Herdr app:

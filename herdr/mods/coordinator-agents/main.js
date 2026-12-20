@@ -5,6 +5,8 @@ import { View, div, svg } from "gpui-kit";
 import { spaceTile, spaceColor } from "./tile.js";
 import { icon } from "./icon.js";
 import { leadPanes, title } from "./tab-names.js";
+import * as hide from "./names.js";
+import { groupMenu } from "./group-menu.js"; // closeall: the group header's right-click menu
 import { headerButton, initNewMenu, loadPrograms, newMenu } from "./new-agent.js";
 import { OTHER_TABS_GROUP, continued, otherTabs, splitTabs, tabRow, tabsSection, treeLines } from "./other-tabs.js";
 import { LABEL, palette, indexOf, nextIndex } from "./colors.js";
@@ -68,7 +70,7 @@ const JUMP_ROW_HEIGHT = 30;
 const DRAG_START_DISTANCE = 4;
 const JUMP_LIST_HEIGHT = 360;
 // The menus are overlays too, each with its own prop.
-const isJumper = () => Boolean(props()?.overlay) && !props()?.sortMenu && !props()?.agentMenu && !props()?.newMenu;
+const isJumper = () => Boolean(props()?.overlay) && !props()?.sortMenu && !props()?.agentMenu && !props()?.newMenu && !props()?.groupMenu; // closeall: groupMenu is a menu too
 const SECTION = { 4: "Needs you", 3: "Done", 2: "Working", 1: "Idle" };
 const SECTION_STATUS = { 4: "blocked", 3: "done", 2: "working" };
 
@@ -76,6 +78,13 @@ export default class Agents extends View {
   init(_props, cx) {
     if (props()?.newMenu) return initNewMenu(this, cx);
     if (props()?.sortMenu || props()?.agentMenu) return;
+    // closeall: the group menu's own copy of this view: it only reads the lists, to find a group's terminals when asked.
+    if (props()?.groupMenu) {
+      this.changed = {};
+      this.menuHandle = cx.focus_handle();
+      this.menuHandle.focus();
+      return;
+    }
     // Each agent's last state and when it changed (ms), kept across restarts.
     try { this.changed = JSON.parse(localStorage.getItem("changed") ?? "{}"); } catch { this.changed = {}; }
     if (!this.changed || typeof this.changed !== "object" || Array.isArray(this.changed)) this.changed = {};
@@ -275,8 +284,8 @@ export default class Agents extends View {
         .on_click(() => this.jump(r))
         .when(scrolls, (el) => el.absolute().left(0).right(0).top(i * JUMP_ROW_HEIGHT - this.scroll))
         .child(spaceTile(t, { id: a.space, name: a.space_name, color }))
-        .child(this.nameCell(t, a.address, name, nameColor))
-        .when(Boolean(machine), (el) => el.child(div().text_size(10).text_color(t.dim).child(machine)))
+        .child(this.nameCell(t, a.address, hide.label(name, a.program?.name), nameColor)) // names: drawn only
+        .when(Boolean(machine), (el) => el.child(div().text_size(10).text_color(t.dim).child(hide.machine(machine)))) // names: drawn only
         .child(this.status(t, a));
     };
 
@@ -416,6 +425,27 @@ export default class Agents extends View {
         }))));
   }
 
+  // closeall: The terminals a group lists, read now: its agents, their sub-agents at any depth and, for
+  // Pinned and "Other tabs", the tabs with no agent. Folded rows count. Same grouping as render().
+  // Each entry is { pane } (pane.close), { tab } (tab.close) or { terminal } (a sub-agent with no pane).
+  groupTargets(id) {
+    const all = terminals();
+    const every = agentsWithWaitingAsIdle(agents(), all);
+    this.listed = new Map(every.map((a) => [a.address, a.status]));
+    const byPriority = sortOf().id === "priority";
+    const { pinned, rest, rankOf } = this.ordered(all, false);
+    const { ownedBy, rest: unownedTabs } = splitTabs(otherTabs(), pinned);
+    let members;
+    if (id === OTHER_TABS_GROUP) members = unownedTabs;
+    else if (id === "pinned") members = [...pinned, ...pinned.flatMap((a) => ownedBy.get(a.address) ?? [])];
+    else members = rest.filter((a) => (byPriority ? `sec-${rankOf(a) || RANK.idle}` : `sp-${a.space}`) === id);
+    return members.flatMap((m) => {
+      if (m.other) return [{ tab: m.tab.id }];
+      const subs = this.tree(all, m.address).map((s) => (s.t.pane ? { pane: s.t.pane } : { terminal: s.t.address }));
+      return [m.pane ? { pane: m.pane } : { terminal: m.address }, ...subs];
+    });
+  }
+
   sortMenu(t) {
     const on = sortOf().id;
     return v_flex()
@@ -481,7 +511,7 @@ export default class Agents extends View {
       .on_click(() => (this.listed.has(k.address) ? run("pane.focus", { terminal: k.address }) : this.peek(k.address)))
       .children(treeLines(t, s.lines))
       .when(Boolean(pic), el => el.child(div().mr(8).child(pic)))
-      .child(this.nameCell(t, k.address, k.name || k.template || k.program?.name || k.address, bright ? t.foreground : t.muted))
+      .child(this.nameCell(t, k.address, hide.label(k.name || k.template || k.program?.name || k.address, k.program?.name), bright ? t.foreground : t.muted))
       .child(st === "blocked" ? blockedDot : this.status(t, { status: st }, compact));
   }
 
@@ -509,6 +539,7 @@ export default class Agents extends View {
     if (props()?.sortMenu) return this.sortMenu(t);
     if (props()?.agentMenu) return this.agentMenu(t, props().agentMenu);
     if (props()?.newMenu) return newMenu(t, this);
+    if (props()?.groupMenu) return groupMenu(t, this); // closeall:
     if (isJumper()) return this.jumper(t);
     const collapsed = narrow();
     const sort = sortOf();
@@ -653,8 +684,8 @@ export default class Agents extends View {
             .on_click((e, cx) => toggleFold(a, e, cx)))
           .child(lead))
         .child(v_flex().flex_1().min_w(0).justify_center()
-          .child(h_flex().min_w(0).child(this.nameCell(t, a.address, names.get(a.address), nameColor)))
-          .when(Boolean(machine), el => el.child(div().mt(-3).text_size(9.5).text_color(t.dim).truncate().child(machine))))
+          .child(h_flex().min_w(0).child(this.nameCell(t, a.address, hide.label(names.get(a.address), a.program?.name), nameColor))) // names: drawn only
+          .when(Boolean(machine), el => el.child(div().mt(-3).text_size(9.5).text_color(t.dim).truncate().child(hide.machine(machine))))) // names: drawn only
         .child(this.status(t, { ...a, status: this.shownStatus(all, a) }, byPriority && !isPinned));
     };
 
@@ -665,7 +696,7 @@ export default class Agents extends View {
       const r = rankOf(a) || RANK.idle;
       const id = byPriority ? `sec-${r}` : `sp-${a.space}`;
       if (groups.at(-1)?.id === id) groups.at(-1).members.push(a);
-      else groups.push({ id, label: byPriority ? SECTION[r] : a.space_name || "", status: byPriority ? SECTION_STATUS[r] : null, members: [a] });
+      else groups.push({ id, label: byPriority ? SECTION[r] : a.space_name || "", status: byPriority ? SECTION_STATUS[r] : null, members: [a], space: !byPriority }); // names: a space header is drawn as the alias
     }
 
     if (unownedTabs.length) groups.push({ id: OTHER_TABS_GROUP, label: "Other tabs", status: null, members: unownedTabs, showSpace: true });
@@ -686,11 +717,15 @@ export default class Agents extends View {
         .font_medium()
         .cursor_pointer()
         .hover((s) => s.text_color(t.foreground))
+        .on_mouse_down("right", (_e, cx) => { // closeall: right-click opens the Close All menu
+          cx.stop_propagation();
+          openOverlay({ mod: "coordinator-agents", kind: "popup", at: "pointer", width: 168, height: 45, props: { groupMenu: g.id } });
+        })
         .on_click((_e, cx) => {
           open ? this.folded.add(g.id) : this.folded.delete(g.id);
           cx.notify();
         })
-        .child(div().truncate().text_color(t[g.status] ?? t.dim).child(g.label))
+        .child(div().truncate().text_color(t[g.status] ?? t.dim).child(g.space ? hide.space(g.label) : g.label)) // names: drawn only
         .when(byPriority || !open, (el) => el.child(div().text_color(t.dim).child(String(g.members.length))))
         .child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(11).flex_none().text_color(t.dim))
         .child(div().flex_1())

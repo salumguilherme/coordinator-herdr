@@ -22,7 +22,7 @@ The window is Herdr's `main` layout with three of its sidebar mods replaced. Lef
 
 - The sidebar is 268px wide on the `chrome` background. Top to bottom it holds a 46px top row, the Spaces list, the Agents list and a 69px footer.
 - The footer is Herdr's own, with Settings and Add machine.
-- The work column is unchanged from `main`. It has a 42px tab bar, the shown tab, a hidden 368px Files and Changes panel, and a 28px status bar.
+- The work column is `main`'s. It has a 42px tab bar, the shown tab, a hidden 368px Files and Changes panel, and a 28px status bar drawn by `coordinator-usage` in place of `workspace-status`.
 
 ### Top row
 
@@ -95,6 +95,13 @@ Tabs with no agent in them, such as a shell, have no agent row. They show in two
 - A tab's name is the tab's name if someone named it, otherwise its program and folder, such as "zsh · Code". Two tabs in one space that read the same get " #" and their position added.
 
 With no agents, the list says "No agent status yet. Agents show up here when they report their status. Older versions and agents inside tmux may not."
+
+### Session usage
+
+- The status bar is Herdr's own (`workspace-status` 0.1.15: machine, branch, agent count, the palette hint at the right), with the usage of the focused agent's tree after the agent count, on the same line.
+- The usage is a 6px `dim` dot, then "this agent $x", "N subagents $y" (left out when there are none) and "total $z" in `foreground`, with a `dim` "·" between them. "This agent" is its own usage plus its Agent tool subagents. Subagents are every session started with `hc run` under it, at any depth.
+- Clicking the usage opens a 560×380px popup with one row per session in the tree, indented by depth: cache writes, cache reads, output, USD est., context (the size of the session's last prompt, such as 84k) and models (such as "opus 5.5"). Agent tool subagents get their own row, marked ↳ and tagged "tool", under the session that ran them. Finished subagents (removed with `hc rm`, done, or from an earlier session in the same terminal) stay listed, dim, tagged "done" or "earlier". The totals rows leave context blank.
+- USD is an estimate at Anthropic and Google API list prices. A `*` after it means some responses used a model with no price in `usage.py`.
 
 ### The agent menu
 
@@ -313,9 +320,16 @@ This layout adds the rest.
   - The shipped mod draws working as a spinner and idle as a ring. This build draws a fading dot and an empty space.
   - The shipped mod names pinned and Priority rows by their space, then the detail. This build names them by tab or title.
 
+- Session usage needs a SessionStart hook in `~/.claude/settings.json` (for Claude Code) and/or `~/.gemini/config/hooks.json` (for Antigravity): `python3 ~/.config/herdr-app/mods/coordinator-usage/usage.py hook`. Adding it changes the person's agent settings, so ask first.
+  - The hook records each session, its terminal and its parent's session in `~/.local/state/coordinator-usage/sessions.jsonl`. A child stays in the tree after `hc rm`.
+  - Without the hook, `usage.py` still finds live terminals' sessions through Claude Code's `~/.claude/sessions/<pid>.json`, which is not a documented file. A child removed before anything recorded it is missing from the tree.
+  - Renaming `coordinator-usage` means changing `SCRIPT` and the `openOverlay` mod name in its `main.js`, and the hook's path.
+  - The status bar is a copy of the shipped `workspace-status` mod's `render`. On a newer Herdr, compare it with that mod and carry its changes over.
+
 ## Done when
 
-- `herdr-app check` passes on each of `mods/coordinator-agents`, `mods/coordinator-spaces` and `mods/coordinator-topbar`.
+- `herdr-app check` passes on each of `mods/coordinator-agents`, `mods/coordinator-spaces`, `mods/coordinator-topbar` and `mods/coordinator-usage`.
+- `python3 mods/coordinator-usage/usage.py --terminal <a terminal with an hc child>` lists the child under "Subagents started with hc run", and the status bar shows the same totals after the agent count.
 - With `LATEST_URL` set to a local HTTP address serving a file that holds `const LAYOUT_VERSION = 2;`, and `LATEST_KEY` set to an unused key such as `coordinator.latest.test`, that key gets version 2, the dot shows, and its popup's Copy puts the update line on the clipboard. `python3 -m http.server` can serve the file. The unused key starts empty, so the check runs at once and the real key keeps its day-long wait. Restore both constants afterward.
 - `layout.switch {name: "coordinator"}` shows the layout, and `herdr-app status` lists no errors.
 - While the installed copy is current, the top row shows only the search and sidebar toggle buttons.

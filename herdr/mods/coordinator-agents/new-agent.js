@@ -4,6 +4,7 @@ import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { spaces, panes, focused, run, openOverlay, closeOverlay, props, knownAgents } from "herdr";
 import { spaceTile } from "./tile.js";
+import * as names from "./names.js";
 import { icon } from "./icon.js";
 
 const MAX_SPACES = 8;
@@ -75,7 +76,8 @@ export function newMenu(t, view) {
     .child(h_flex().h(30).mx(3).mb(8).flex_none().px(8).items_center().rounded(7).border_1().border_color(t.accent).bg(t.background)
       .child(Input.new(view.name).flex_1().h_full().text_size(12.8).text_color(t.foreground)))
     .child(heading("In space"))
-    .children(localSpaces().map((s) => item(`new-space-${s.id}`, spaceTile(t, { id: s.id, name: s.name }), s.name, s.id === view.space, (_e, cx) => {
+    // names: a space is drawn as its alias
+    .children(localSpaces().map((s) => item(`new-space-${s.id}`, spaceTile(t, { id: s.id, name: s.name }), names.space(s.name), s.id === view.space, (_e, cx) => {
       view.space = s.id;
       cx.notify();
     })))
