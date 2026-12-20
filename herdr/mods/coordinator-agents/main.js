@@ -7,6 +7,7 @@ import { icon } from "./icon.js";
 import { leadPanes, title } from "./tab-names.js";
 import * as hide from "./names.js";
 import { groupMenu } from "./group-menu.js"; // closeall: the group header's right-click menu
+import { parentOf, spaceOf } from "./membership.js";
 import { headerButton, initNewMenu, loadPrograms, newMenu } from "./new-agent.js";
 import { OTHER_TABS_GROUP, continued, otherTabs, splitTabs, tabRow, tabsSection, treeLines } from "./other-tabs.js";
 import { LABEL, palette, indexOf, nextIndex } from "./colors.js";
@@ -44,6 +45,13 @@ function toggleSidebar() {
   setShared("sidebar.collapsed", !narrow());
   run("layout.resize", { id: "sidebar", px: narrow() ? (shared("sidebar.width") ?? 268) : window()?.platform === "macos" ? 76 : 44 });
 }
+
+// The group id of a top-level agent in the grouped view: its space, or the one group for agents no space owns.
+const UNASSIGNED_GROUP = "unassigned";
+const spaceGroup = (all, a) => {
+  const space = spaceOf(all, a.address) ?? a.space;
+  return space ? `sp-${space}` : UNASSIGNED_GROUP;
+};
 
 const RANK = { blocked: 4, done: 3, working: 2, idle: 1 };
 // A sub-agent without a pane isn't in agents(): its raw word, error counting as
@@ -438,7 +446,7 @@ export default class Agents extends View {
     let members;
     if (id === OTHER_TABS_GROUP) members = unownedTabs;
     else if (id === "pinned") members = [...pinned, ...pinned.flatMap((a) => ownedBy.get(a.address) ?? [])];
-    else members = rest.filter((a) => (byPriority ? `sec-${rankOf(a) || RANK.idle}` : `sp-${a.space}`) === id);
+    else members = rest.filter((a) => (byPriority ? `sec-${rankOf(a) || RANK.idle}` : spaceGroup(all, a)) === id);
     return members.flatMap((m) => {
       if (m.other) return [{ tab: m.tab.id }];
       const subs = this.tree(all, m.address).map((s) => (s.t.pane ? { pane: s.t.pane } : { terminal: s.t.address }));
@@ -476,9 +484,18 @@ export default class Agents extends View {
     run("terminal.peek", { terminal: addr });
   }
 
-  // Live sub-agents of `addr`, depth first, each with the tree lines in front of it.
+  // Live sub-agents of `addr` in its own space, depth first, each with the tree lines in front of it.
+  // A child that belongs to another space is no sub-agent here: it is grouped, and closed, with its own space.
+  // A finished child has no row: its live descendants (surviving descendants) take its place under `addr`.
   tree(all, addr, lead = []) {
-    const kids = all.filter((k) => k.parent === addr && k.state === "live");
+    const space = spaceOf(all, addr);
+    const survivors = (parent, seen) => all
+      .filter((k) => parentOf(all, k.address) === parent && !seen.has(k.address))
+      .flatMap((k) => {
+        if (k.state === "live") return spaceOf(all, k.address) === space ? [k] : [];
+        return survivors(k.address, new Set([...seen, k.address]));
+      });
+    const kids = survivors(addr, new Set([addr]));
     return kids.flatMap((k, i) => {
       const last = i === kids.length - 1;
       return [
@@ -694,10 +711,15 @@ export default class Agents extends View {
     const groups = pinned.length ? [{ id: "pinned", label: "Pinned", status: null, members: pinned }] : [];
     for (const a of rest) {
       const r = rankOf(a) || RANK.idle;
-      const id = byPriority ? `sec-${r}` : `sp-${a.space}`;
-      if (groups.at(-1)?.id === id) groups.at(-1).members.push(a);
-      else groups.push({ id, label: byPriority ? SECTION[r] : a.space_name || "", status: byPriority ? SECTION_STATUS[r] : null, members: [a], space: !byPriority }); // names: a space header is drawn as the alias
+      const id = byPriority ? `sec-${r}` : spaceGroup(all, a);
+      const unassigned = id === UNASSIGNED_GROUP;
+      const home = unassigned ? groups.find((g) => g.id === id) : groups.at(-1)?.id === id && groups.at(-1);
+      if (home) home.members.push(a);
+      else groups.push({ id, label: byPriority ? SECTION[r] : unassigned ? "Unassigned" : a.space_name || "", status: byPriority ? SECTION_STATUS[r] : null, members: [a], space: !byPriority && !unassigned }); // names: a space header is drawn as the alias
     }
+    // Agents with no verified space are listed together after the spaces, outside every space's Close All.
+    const lastUnassigned = groups.findIndex((g) => g.id === UNASSIGNED_GROUP);
+    if (lastUnassigned >= 0) groups.push(...groups.splice(lastUnassigned, 1));
 
     if (unownedTabs.length) groups.push({ id: OTHER_TABS_GROUP, label: "Other tabs", status: null, members: unownedTabs, showSpace: true });
 
