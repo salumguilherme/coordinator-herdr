@@ -5,6 +5,10 @@
 import { shared, home } from "herdr";
 import * as alias from "./alias.js";
 
+// The default name for a new unnamed space: "vault-app-shadow" becomes "Vault App Shadow".
+// Each word's first letter goes up, the rest of the word stays as it is.
+export const titled = (name) => String(name).split(/[-_\s]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
+
 export const hidden = () => shared("names.hidden") === true;
 
 // Each is the real string when names are shown.
