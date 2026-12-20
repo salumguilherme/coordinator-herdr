@@ -479,9 +479,16 @@ export default class Agents extends View {
 
   // Live sub-agents of `addr` in its own space, depth first, each with the tree lines in front of it.
   // A child that belongs to another space is no sub-agent here: it is grouped, and closed, with its own space.
+  // A finished child has no row: its live descendants (surviving descendants) take its place under `addr`.
   tree(all, addr, lead = []) {
     const space = spaceOf(all, addr);
-    const kids = all.filter((k) => k.parent === addr && k.state === "live" && spaceOf(all, k.address) === space);
+    const survivors = (parent, seen) => all
+      .filter((k) => k.parent === parent && !seen.has(k.address))
+      .flatMap((k) => {
+        if (k.state === "live") return spaceOf(all, k.address) === space ? [k] : [];
+        return survivors(k.address, new Set([...seen, k.address]));
+      });
+    const kids = survivors(addr, new Set([addr]));
     return kids.flatMap((k, i) => {
       const last = i === kids.length - 1;
       return [
