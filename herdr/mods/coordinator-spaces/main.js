@@ -96,6 +96,8 @@ export default class Spaces extends View {
     // worktree appears under its repo instead of jumping there.
     this.shown = new Set(spaces().map((s) => s.id));
     this.born = {};
+    this.known = new Set(this.shown); // spaces present when this loaded never get a default name
+    this.unnamed = {}; // new unnamed spaces waiting for their default name: id -> when first seen
     this.pressed = null;
     this.over = null;
     this.scroll = ScrollHandle.new(); // the list's position: the active space is brought into view through it
@@ -117,6 +119,7 @@ export default class Spaces extends View {
     const now = Date.now();
     const sp = spaces();
     for (const s of sp) if (!this.shown.has(s.id)) this.born[s.id] ??= now;
+    this.nameNew(sp, now);
     const due = this.due(now, sp, panes());
     if (due.size) this.refreshGit(due, cx);
     // The popup asks for the file chooser here: this copy lives as long as the list does.
@@ -128,6 +131,24 @@ export default class Spaces extends View {
       keep.audit(sp, (m) => this.connected(m)).catch(() => {}).finally(() => { this.auditing = false; });
     }
     if (sp.some((s) => !this.shown.has(s.id)) || this.orderingDue(now)) cx.notify();
+  }
+
+  // A new space Herdr made unnamed gets its name in title case, once. It waits a moment so a space
+  // restored from a kept row (sync adopts it on a redraw) keeps the kept name instead.
+  nameNew(sp, now) {
+    for (const s of sp) {
+      if (this.known.has(s.id)) continue;
+      this.known.add(s.id);
+      if (s.named === false) this.unnamed[s.id] = now;
+    }
+    for (const [id, at] of Object.entries(this.unnamed)) {
+      if (now - at < 1500) continue;
+      delete this.unnamed[id];
+      const s = sp.find((x) => x.id === id);
+      if (!s || s.named !== false || keep.revived.has(id)) continue;
+      const name = names.titled(s.name);
+      if (name && name !== s.name) run("space.rename", { id, name });
+    }
   }
 
   // Places whose git could have changed: new ones (a new space, a cd), where a
@@ -339,6 +360,7 @@ export default class Spaces extends View {
   // Spaces in order, each worktree space moved under its main checkout's.
   ordered() {
     const sp = spaces(), ps = panes();
+    this.nameNew(sp, Date.now());
     const ready = (w) => this.shown.has(w.id) || where(w, ps) in this.git || Date.now() - (this.born[w.id] ??= Date.now()) > 1500;
     for (const w of sp) if (!this.shown.has(w.id) && ready(w)) this.shown.add(w.id);
     const list = sp.map((w, i) => ({ w, i, g: this.git[where(w, ps)] ?? null }));
