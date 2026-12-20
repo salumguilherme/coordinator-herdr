@@ -46,6 +46,13 @@ function toggleSidebar() {
   run("layout.resize", { id: "sidebar", px: narrow() ? (shared("sidebar.width") ?? 268) : window()?.platform === "macos" ? 76 : 44 });
 }
 
+// The group id of a top-level agent in the grouped view: its space, or the one group for agents no space owns.
+const UNASSIGNED_GROUP = "unassigned";
+const spaceGroup = (all, a) => {
+  const space = spaceOf(all, a.address) ?? a.space;
+  return space ? `sp-${space}` : UNASSIGNED_GROUP;
+};
+
 const RANK = { blocked: 4, done: 3, working: 2, idle: 1 };
 // A sub-agent without a pane isn't in agents(): its raw word, error counting as
 // blocked and a declared waiter as idle. It's never done: it reports to its
@@ -439,7 +446,7 @@ export default class Agents extends View {
     let members;
     if (id === OTHER_TABS_GROUP) members = unownedTabs;
     else if (id === "pinned") members = [...pinned, ...pinned.flatMap((a) => ownedBy.get(a.address) ?? [])];
-    else members = rest.filter((a) => (byPriority ? `sec-${rankOf(a) || RANK.idle}` : `sp-${a.space}`) === id);
+    else members = rest.filter((a) => (byPriority ? `sec-${rankOf(a) || RANK.idle}` : spaceGroup(all, a)) === id);
     return members.flatMap((m) => {
       if (m.other) return [{ tab: m.tab.id }];
       const subs = this.tree(all, m.address).map((s) => (s.t.pane ? { pane: s.t.pane } : { terminal: s.t.address }));
@@ -704,10 +711,15 @@ export default class Agents extends View {
     const groups = pinned.length ? [{ id: "pinned", label: "Pinned", status: null, members: pinned }] : [];
     for (const a of rest) {
       const r = rankOf(a) || RANK.idle;
-      const id = byPriority ? `sec-${r}` : `sp-${a.space}`;
-      if (groups.at(-1)?.id === id) groups.at(-1).members.push(a);
-      else groups.push({ id, label: byPriority ? SECTION[r] : a.space_name || "", status: byPriority ? SECTION_STATUS[r] : null, members: [a], space: !byPriority }); // names: a space header is drawn as the alias
+      const id = byPriority ? `sec-${r}` : spaceGroup(all, a);
+      const unassigned = id === UNASSIGNED_GROUP;
+      const home = unassigned ? groups.find((g) => g.id === id) : groups.at(-1)?.id === id && groups.at(-1);
+      if (home) home.members.push(a);
+      else groups.push({ id, label: byPriority ? SECTION[r] : unassigned ? "Unassigned" : a.space_name || "", status: byPriority ? SECTION_STATUS[r] : null, members: [a], space: !byPriority && !unassigned }); // names: a space header is drawn as the alias
     }
+    // Agents with no verified space are listed together after the spaces, outside every space's Close All.
+    const lastUnassigned = groups.findIndex((g) => g.id === UNASSIGNED_GROUP);
+    if (lastUnassigned >= 0) groups.push(...groups.splice(lastUnassigned, 1));
 
     if (unownedTabs.length) groups.push({ id: OTHER_TABS_GROUP, label: "Other tabs", status: null, members: unownedTabs, showSpace: true });
 
