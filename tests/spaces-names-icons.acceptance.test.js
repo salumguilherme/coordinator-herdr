@@ -28,11 +28,14 @@ test("AC1: kept spaces kept as zeta, Alpha, beta are listed Alpha, beta, zeta; l
   host.setNow(T0);
   host.set(world({
     spaces: [{ id: "L2", name: "live-two" }, { id: "L1", name: "live-one" }],
+    machines: [{ name: "m1", state: "connected", layout: "ready" }],
     kept: [
       { id: "k1", name: "zeta", index: 1 }, { id: "k2", name: "Alpha", index: 2 }, { id: "k3", name: "beta", index: 3 },
       { id: "m1/r1", name: "yak", machine: "m1", index: 4 }, { id: "m1/r2", name: "Bee", machine: "m1", index: 5 }, { id: "m1/r3", name: "apple", machine: "m1", index: 6 },
     ],
   }));
+  host.onHc((argv) => (argv[0] === "machine" && argv[1] === "ls"
+    ? { code: 0, stdout: JSON.stringify({ machines: [{ name: "m1", state: "connected" }] }) } : undefined));
   const list = await host.mount("coordinator-spaces");
   await later(list, 0);
   await later(list, 2000);
