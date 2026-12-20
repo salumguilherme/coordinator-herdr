@@ -8,7 +8,7 @@
 // removals the list still has to apply), "spaces.revive" (the space being opened again),
 // "spaces.iconRequest" (the popup asking the list to open the file chooser).
 
-import { shared, setShared, run, exec, hc, terminals, panes, pickFiles, appHome, notify } from "herdr";
+import { shared, setShared, run, exec, pickFiles, appHome, notify } from "herdr";
 
 const KEPT = "spaces.kept";
 const FORGET = "spaces.forget";
@@ -16,6 +16,7 @@ const REVIVE = "spaces.revive";
 const IMAGES = new Set(["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "ico", "tif", "tiff", "heic"]);
 // A removal of a live space waits for the person to confirm the close; if they say no, it lapses.
 const FORGET_FOR = 120000;
+// How long an explicit reopen waits for Herdr to show its new space before it counts as failed.
 const REVIVE_FOR = 30000;
 // A folder or picture is looked at no more than this often, and a few at a time.
 const AUDIT_EVERY = 60000;
@@ -29,44 +30,12 @@ const iconsDir = () => `${appHome().replace(/\/+$/, "")}/data/coordinator-spaces
 const owned = (path) => typeof path === "string" && path.startsWith(`${iconsDir()}/`);
 const dropFile = (path) => { if (owned(path)) exec("rm", ["-f", path]).catch(() => {}); };
 
-// One space per place. A new space at the same machine and folder as one already in the list
-// does not stay: it opens that space again (a closed one) or its terminals move under the live
-// one. Herdr has no "move a tab to another space" command (tab.move only reorders inside one
-// space), so a terminal is moved the way Herdr adopts one: by its labels, herdr.space and
-// herdr.tab (see AGENTS.md, "A terminal with those labels shows up there").
-const MOVE_GIVE_UP = 20000;
-// New spaces being folded into another: { [newId]: { to, at, closed } }. Lives in this copy of
-// the mod only, as the list does the work.
-const moving = new Map();
-const gaveUp = new Set();
-let primed = false;
-
 // A folder compared without trailing slashes; "" when there is none.
 const norm = (f) => (typeof f === "string" && f ? f.replace(/\/+$/, "") || "/" : "");
-// Remote ids carry "machine/"; labels on that machine leave it off.
-const bare = (id) => String(id).replace(/^[^/]+\//, "");
-const machineOf = (address) => { const i = String(address).indexOf("/"); return i > 0 ? String(address).slice(0, i) : null; };
-const newTabId = () => `tb${Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join("")}`;
 
-// Moves every terminal of space `from` under space `to`, one new tab per old tab.
-function moveTerminals(from, to) {
-  const tabs = new Map();
-  for (const t of terminals()) {
-    if (!t.address || (machineOf(t.address) ?? null) !== (from.machine ?? null)) continue;
-    if (t.labels?.["herdr.space"] !== bare(from.id)) continue;
-    const oldTab = t.labels["herdr.tab"] ?? "";
-    if (!tabs.has(oldTab)) tabs.set(oldTab, newTabId());
-    hc(["label", t.address, `herdr.space=${bare(to.id)}`, `herdr.tab=${tabs.get(oldTab)}`]).catch(() => {});
-  }
-}
-
-// True while a live terminal still carries space `s`'s label.
-const holds = (s) => terminals().some((t) => t.state === "live" && (machineOf(t.address) ?? null) === (s.machine ?? null) && t.labels?.["herdr.space"] === bare(s.id));
-// True while space `s` still holds a terminal or a pane with one.
-function occupied(s) {
-  const tabs = new Set((s.tabs ?? []).map((c) => c.id));
-  return panes().some((p) => tabs.has(p.tab) && p.terminal) || holds(s);
-}
+// Space membership is explicit (ADR 0001): spaces are never merged, folded or closed because they
+// share a machine and folder. A kept space comes back only through an explicit reopen, and only
+// when exactly one new space can be tied to that request.
 
 // Brings the kept list in line with the live spaces `sp`, and applies pending
 // removals and a pending "open again". `folderOf(s)`: where the space is now.
@@ -85,7 +54,6 @@ export function sync(sp, folderOf) {
     }
     entry.id = id;
   };
-  const gone = () => list.filter((e) => !live.has(e.id));
 
   for (const [id, at] of Object.entries(forget)) {
     if (live.has(id)) {
@@ -99,59 +67,31 @@ export function sync(sp, folderOf) {
     delete forget[id];
   }
 
-  // A space opened again from its row: the first new space on that machine is it.
+  // A space opened again from its row. The request recorded the machine, folder and name it asked
+  // Herdr for; the one new space that carries them is the restored space. Two such spaces are
+  // ambiguous and none before REVIVE_FOR is a failure: either way kept A stays as it is.
   const revive = shared(REVIVE);
-  if (revive && now - revive.at > REVIVE_FOR) setShared(REVIVE, null);
-  else if (revive) {
-    const born = sp.find((s) => !(revive.before ?? []).includes(s.id) && (s.machine ?? null) === revive.machine && !list.some((e) => e.id === s.id));
+  if (revive) {
     const entry = list.find((e) => e.id === revive.id && !live.has(e.id));
-    if (born && entry) {
-      adopt(entry, born.id);
+    const matches = (s) => (s.machine ?? null) === (revive.machine ?? null)
+      && (!revive.folder || norm(folderOf(s)) === norm(revive.folder))
+      && (!revive.name || s.name === revive.name);
+    const born = sp.filter((s) => !(revive.before ?? []).includes(s.id) && !list.some((e) => e.id === s.id) && matches(s));
+    if (!entry) setShared(REVIVE, null);
+    else if (born.length === 1) {
+      adopt(entry, born[0].id);
       setShared(REVIVE, null);
+    } else if (born.length > 1) {
+      setShared(REVIVE, null);
+      reviveFailed(entry, "Herdr made more than one matching space, so it can't tell which is this one.");
+    } else if (now - revive.at > REVIVE_FOR) {
+      setShared(REVIVE, null);
+      reviveFailed(entry, "Herdr did not make a new space in time.");
     }
   }
-
-  // A space folded into another earlier: closed once it is empty (never while it holds a
-  // terminal), forgotten once gone, and left alone as an ordinary space if the move never took.
-  for (const [id, m] of [...moving]) {
-    const s = sp.find((x) => x.id === id);
-    if (!s) { moving.delete(id); continue; }
-    if (m.closed) continue;
-    if (now - m.at > 2000 && !occupied(s)) { m.closed = true; run("space.close", { id }); }
-    else if (now - m.at > MOVE_GIVE_UP) { moving.delete(id); gaveUp.add(id); }
-  }
-
-  // One space per place. A new space that matches one already in the list (same machine, same
-  // folder) is not kept as a second one. The first pass after the mod loads only learns the
-  // spaces, so ones that were already side by side are never merged.
-  const established = sp.filter((s) => list.some((e) => e.id === s.id) && !moving.has(s.id));
-  const fresh = sp.filter((s) => !forget[s.id] && !list.some((e) => e.id === s.id) && !moving.has(s.id) && !gaveUp.has(s.id))
-    .sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
-  for (const s of fresh) {
-    const folder = norm(folderOf(s)), machine = s.machine ?? null;
-    const atPlace = (e) => (e.machine ?? null) === machine && norm(e.folder) === folder;
-    // Live: the terminals go under it, and the empty space closes once they have.
-    const live = primed && folder ? established.find((x) => (x.machine ?? null) === machine && norm(folderOf(x)) === folder) : null;
-    if (live) {
-      if (!holds(s)) continue;
-      moveTerminals(s, live);
-      moving.set(s.id, { to: live.id, at: now, closed: false });
-      if (s.active) run("space.select", { id: live.id });
-      continue;
-    }
-    // Closed: the same space again, with its colour and picture. Same name first, else the same folder.
-    const old = gone().filter(atPlace);
-    const twin = old.find((e) => e.name === s.name) ?? (folder ? old[0] : undefined);
-    if (twin) {
-      adopt(twin, s.id);
-      if (twin.named && s.name !== twin.name) run("space.rename", { id: s.id, name: twin.name });
-    }
-    established.push(s);
-  }
-  primed = true;
 
   for (const s of sp) {
-    if (forget[s.id] || moving.has(s.id)) continue;
+    if (forget[s.id]) continue;
     const at = list.findIndex((e) => e.id === s.id);
     const entry = {
       id: s.id, name: s.name, named: Boolean(s.named), folder: folderOf(s), machine: s.machine ?? null, index: s.index,
@@ -183,10 +123,17 @@ export function forgetSpace(id, live) {
   if (live) run("space.close", { id });
 }
 
-// A closed space's row, clicked: a new space at its folder, which sync then takes for it.
+// A reopen that cannot be tied to one new space: kept A stays, nothing else is touched, and the person is told.
+function reviveFailed(entry, why) {
+  notify({ title: `Couldn't open ${entry.name} again`, body: `${why} The closed space stays in the list.`, level: "warning" });
+}
+
+// A closed space's row, clicked: asks Herdr for a new space at its folder and name, and records
+// the request so sync can tell which new space is the answer.
 export function reopen(entry, sp) {
-  setShared(REVIVE, { id: entry.id, machine: entry.machine ?? null, before: sp.map((s) => s.id), at: Date.now() });
-  run("space.new", { machine: entry.machine ?? "", ...(entry.folder ? { folder: entry.folder } : {}), ...(entry.named ? { name: entry.name } : {}) });
+  const args = { machine: entry.machine ?? "", ...(entry.folder ? { folder: entry.folder } : {}), ...(entry.named ? { name: entry.name } : {}) };
+  setShared(REVIVE, { id: entry.id, machine: entry.machine ?? null, folder: args.folder ?? null, name: args.name ?? null, before: sp.map((s) => s.id), at: Date.now() });
+  run("space.new", args);
 }
 
 export function setColor(id, value) {
