@@ -7,7 +7,7 @@ import { icon } from "./icon.js";
 import { leadPanes, title } from "./tab-names.js";
 import * as hide from "./names.js";
 import { groupMenu } from "./group-menu.js"; // closeall: the group header's right-click menu
-import { spaceOf } from "./membership.js";
+import { parentOf, spaceOf } from "./membership.js";
 import { headerButton, initNewMenu, loadPrograms, newMenu } from "./new-agent.js";
 import { OTHER_TABS_GROUP, continued, otherTabs, splitTabs, tabRow, tabsSection, treeLines } from "./other-tabs.js";
 import { LABEL, palette, indexOf, nextIndex } from "./colors.js";
@@ -490,7 +490,7 @@ export default class Agents extends View {
   tree(all, addr, lead = []) {
     const space = spaceOf(all, addr);
     const survivors = (parent, seen) => all
-      .filter((k) => k.parent === parent && !seen.has(k.address))
+      .filter((k) => parentOf(all, k.address) === parent && !seen.has(k.address))
       .flatMap((k) => {
         if (k.state === "live") return spaceOf(all, k.address) === space ? [k] : [];
         return survivors(k.address, new Set([...seen, k.address]));
