@@ -7,6 +7,7 @@ import { icon } from "./icon.js";
 import { leadPanes, title } from "./tab-names.js";
 import * as hide from "./names.js";
 import { groupMenu } from "./group-menu.js"; // closeall: the group header's right-click menu
+import { spaceOf } from "./membership.js";
 import { headerButton, initNewMenu, loadPrograms, newMenu } from "./new-agent.js";
 import { OTHER_TABS_GROUP, continued, otherTabs, splitTabs, tabRow, tabsSection, treeLines } from "./other-tabs.js";
 import { LABEL, palette, indexOf, nextIndex } from "./colors.js";
@@ -476,9 +477,11 @@ export default class Agents extends View {
     run("terminal.peek", { terminal: addr });
   }
 
-  // Live sub-agents of `addr`, depth first, each with the tree lines in front of it.
+  // Live sub-agents of `addr` in its own space, depth first, each with the tree lines in front of it.
+  // A child that belongs to another space is no sub-agent here: it is grouped, and closed, with its own space.
   tree(all, addr, lead = []) {
-    const kids = all.filter((k) => k.parent === addr && k.state === "live");
+    const space = spaceOf(all, addr);
+    const kids = all.filter((k) => k.parent === addr && k.state === "live" && spaceOf(all, k.address) === space);
     return kids.flatMap((k, i) => {
       const last = i === kids.length - 1;
       return [
