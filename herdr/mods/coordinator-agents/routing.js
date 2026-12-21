@@ -72,10 +72,11 @@ export class Router {
 
   // The owner of a directory among the open spaces on a machine, leaving out space "except".
   ownerOf(dir, machine, except = null) {
-    const { sp, seen, folderOf } = this.ctx();
+    const { sp, seen, folderOf, unnamed } = this.ctx();
+    // A fresh + space (no agent has run in it and it is still unnamed) owns no directory: it is not a target.
     const candidates = sp
       .map((s, i) => ({ space: s, folder: folderOf(s), rank: (seen[s.id] ? 0 : 1000) + i }))
-      .filter((c) => c.space.id !== except && (c.space.machine ?? null) === (machine ?? null) && c.folder);
+      .filter((c) => c.space.id !== except && (seen[c.space.id] || !unnamed(c.space)) && (c.space.machine ?? null) === (machine ?? null) && c.folder);
     return this.owners.of(dir, machine, candidates);
   }
 

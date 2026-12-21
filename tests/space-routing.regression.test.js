@@ -185,4 +185,19 @@ test("F5 a sub-agent starting in a directory no open space owns is not given a s
   assert.deepEqual(movesOf(), []);
 });
 
+// Q4. A + space nobody has used (no agent has run in it, still unnamed) opened in a broad folder such as the home
+// folder owns no directory: it neither collects every unfocused terminal nor makes kept entries below it be deleted for good.
+// (A space with no agent that the person named, as in SR2, still owns its folder.)
+test("Q4 a fresh + space in the home folder owns nothing: terminals stay under Other tabs and a kept entry below it is kept", async () => {
+  const P = { id: "P", name: "guis", named: false, folder: "/Users/guis" };
+  const X = { id: "X", name: "Elsewhere", folder: ELSEWHERE };
+  const keptEntry = { id: "k3", name: "old-thing", folder: "/Users/guis/dz/old-thing" };
+  host.set(scene({ spaces: [P, X], terminals: [plain("p1", "X", "/Users/guis/dz/other")], kept: [keptEntry] }));
+  const views = await mountBoth();
+  await settleAll(views);
+  assert.equal(await groupOf(views[1], "p1"), "other-tabs");
+  assert.deepEqual(host.spaceRows(views[0]).filter((r) => r.gone).map((r) => r.id), ["k3"]);
+  assert.equal((host.snapshot.shared["spaces.kept"] ?? []).some((e) => e.id === "k3"), true);
+});
+
 // END
