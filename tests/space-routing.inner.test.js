@@ -34,7 +34,7 @@ async function groups(spaces, cwds) {
 // Acceptance SR2 has one space per directory. Two spaces that both qualify need the rule's "deepest folder wins".
 test("inner: a directory under two open spaces' folders belongs to the deeper one", async () => {
   const got = await groups(
-    [{ id: "V", name: "Vault App", folder: VAULT }, { id: "W", name: "Web", folder: VAULT + "/packages/web" }],
+    [{ id: "V", name: "Vault App", named: true, folder: VAULT }, { id: "W", name: "Web", named: true, folder: VAULT + "/packages/web" }],
     [VAULT + "/packages/web/src", VAULT + "/docs"],
   );
   assert.deepEqual(got, { 0: "sp-W", 1: "sp-V" });
@@ -42,6 +42,6 @@ test("inner: a directory under two open spaces' folders belongs to the deeper on
 
 // The acceptance tests give folders without a trailing slash; Herdr may give one (paths compare with it ignored).
 test("inner: a space folder with a trailing slash still owns its directory and the ones below it", async () => {
-  const got = await groups([{ id: "V", name: "Vault App", folder: VAULT + "/" }], [VAULT, VAULT + "/src"]);
+  const got = await groups([{ id: "V", name: "Vault App", named: true, folder: VAULT + "/" }], [VAULT, VAULT + "/src"]);
   assert.deepEqual(got, { 0: "sp-V", 1: "sp-V" });
 });
