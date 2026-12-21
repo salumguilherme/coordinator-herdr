@@ -33,9 +33,10 @@ const dropFile = (path) => { if (owned(path)) exec("rm", ["-f", path]).catch(() 
 // A folder compared without trailing slashes; "" when there is none.
 const norm = (f) => (typeof f === "string" && f ? f.replace(/\/+$/, "") || "/" : "");
 
-// Space membership is explicit (ADR 0001): spaces are never merged, folded or closed because they
-// share a machine and folder. A kept space comes back only through an explicit reopen, and only
-// when exactly one new space can be tied to that request.
+// Space membership is explicit (ADR 0001): a terminal changes space only by an explicit move. Spaces are not
+// merged by this file; the routing in coordinator-agents/routing.js (SR6) is what folds a duplicate new space
+// into the open one at its folder and forgets a kept entry that an open space owns. A kept space comes back only
+// through an explicit reopen, and only when exactly one new space can be tied to that request.
 
 // Brings the kept list in line with the live spaces `sp`, and applies pending
 // removals and a pending "open again". `folderOf(s)`: where the space is now.
