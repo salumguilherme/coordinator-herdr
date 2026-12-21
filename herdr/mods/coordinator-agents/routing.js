@@ -177,6 +177,10 @@ export class Router {
     if (first) {
       if (o.space) {
         this.move(job.addr, o.space, n);
+        // A space made for this agent (Herdr gave it the folder of an open space that has had an agent): it is a duplicate
+        // of that space, so it closes once empty. A + space at another folder gives way (SR5(d)) but stays.
+        const { folderOf } = this.ctx();
+        if (st.seen[o.space.id] && norm(folderOf(here)) && norm(folderOf(here)) === norm(folderOf(o.space))) this.closing.add(here.id);
         return false;
       }
       // The space's first agent: its folder is this directory, and it is named after it unless the person named it.

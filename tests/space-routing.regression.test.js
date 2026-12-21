@@ -143,4 +143,21 @@ test("F2 a space still carrying its default rename is named after its first agen
   assert.deepEqual(renames(), [{ id: "S", name: "Vault App" }]);
 });
 
+// F3. Herdr makes a terminal first and shows its agent a render later. SR6(a)'s fold must close the duplicate
+// space when the agent appears after the space itself, which the acceptance test (agent present on the first render) does not reach.
+test("F3 a new space at an open space's folder whose agent appears a render later is folded into it and closed", async () => {
+  const V = { id: "V", name: "Vault App", folder: VAULT };
+  const N = { id: "N", name: "vault-app", named: false, folder: VAULT };
+  host.set(scene({ spaces: [V], terminals: [agent("a1", "V", VAULT)], focus: "a1" }));
+  const views = await mountBoth();
+  await settleAll(views);
+  clear();
+  host.set(scene({ spaces: [V, N], terminals: [agent("a1", "V", VAULT), plain("t5", "N", VAULT)], focus: "a1" }));
+  await settleAll(views);
+  host.set(scene({ spaces: [V, N], terminals: [agent("a1", "V", VAULT), agent("t5", "N", VAULT)], focus: "a1" }));
+  await settleAll(views);
+  assert.deepEqual(movesOf(), [{ terminal: "t5", space: "V" }]);
+  assert.deepEqual(host.spaceCloses(), [{ id: "N" }]);
+});
+
 // END
