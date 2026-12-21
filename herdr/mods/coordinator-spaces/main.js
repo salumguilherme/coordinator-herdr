@@ -152,8 +152,9 @@ export default class Spaces extends View {
       const name = names.titled(s.name);
       if (name && name !== s.name) {
         run("space.rename", { id, name });
-        // Remembered, so the space still counts as unnamed when its first agent names it (routing.js).
-        setShared("routing.auto", { ...(shared("routing.auto") ?? {}), [id]: 1 });
+        // The name written is remembered: the space still counts as unnamed for its first agent (routing.js) only
+        // while it keeps that name, so a name the person gives it afterwards is theirs.
+        setShared("routing.auto", { ...(shared("routing.auto") ?? {}), [id]: name });
       }
     }
   }

@@ -105,4 +105,42 @@ test("F1 a terminal moved to a space and later put back elsewhere is moved to th
   assert.deepEqual(movesOf(), [{ terminal: "t1", space: "C" }, { terminal: "t1", space: "C" }]);
 });
 
+// F2. The spaces mod renames a new unnamed space to title case (and Herdr then reports it named). That must not make
+// the space "unnamed" for good: a name the person gives it afterwards survives its first agent (SR1b(b)), which the
+// acceptance test only checks for a space the mod never renamed.
+const RAW = { id: "S", name: "coordinator-herdr", named: false, folder: CH };
+async function autoNamedSpace() {
+  const X = { id: "X", name: "Elsewhere", folder: ELSEWHERE };
+  host.set(scene({ spaces: [X], terminals: [] }));
+  const views = await mountBoth();
+  await settleAll(views);
+  host.set(scene({ spaces: [RAW, X], terminals: [plain("t1", "S", VAULT)], focus: "t1" })); // Herdr adds the + space
+  await settleAll(views);
+  assert.deepEqual(renames(), [{ id: "S", name: "Coordinator Herdr" }]); // the spaces mod's own default rename
+  return { views, X };
+}
+
+test("F2 a name the person gives a space after its default rename is kept when its first agent starts", async () => {
+  const { views, X } = await autoNamedSpace();
+  const mine = { ...RAW, name: "My Thing", named: true };
+  host.set(scene({ spaces: [mine, X], terminals: [plain("t1", "S", VAULT)], focus: "t1" }));
+  await settleAll(views);
+  clear();
+  host.set(scene({ spaces: [mine, X], terminals: [agent("t1", "S", VAULT)], focus: "t1" }));
+  await settleAll(views);
+  assert.deepEqual(renames(), []);
+});
+
+// The other side of F2: a space that still has the default name the mod gave it is named by its first agent (SR1).
+test("F2 a space still carrying its default rename is named after its first agent's directory", async () => {
+  const { views, X } = await autoNamedSpace();
+  const dflt = { ...RAW, name: "Coordinator Herdr", named: true };
+  host.set(scene({ spaces: [dflt, X], terminals: [plain("t1", "S", VAULT)], focus: "t1" }));
+  await settleAll(views);
+  clear();
+  host.set(scene({ spaces: [dflt, X], terminals: [agent("t1", "S", VAULT)], focus: "t1" }));
+  await settleAll(views);
+  assert.deepEqual(renames(), [{ id: "S", name: "Vault App" }]);
+});
+
 // END

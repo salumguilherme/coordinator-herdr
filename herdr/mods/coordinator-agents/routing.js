@@ -8,8 +8,8 @@
 // waiting for a git answer is held and decided on a later render. Each action is asked once.
 //
 // shared keys (written here): "routing.folders" { spaceId: folder recorded from its first agent },
-// "routing.seen" { spaceId: 1 } (the space has had an agent). Read: "routing.auto" { spaceId: 1 } (spaces.js
-// renamed it by default, so it still counts as unnamed), "spaces.kept", "spaces.revive". Written for the spaces
+// "routing.seen" { spaceId: 1 } (the space has had an agent). Read: "routing.auto" { spaceId: name } (the name
+// spaces.js gave it by default; the space counts as unnamed only while it still has that name), "spaces.kept", "spaces.revive". Written for the spaces
 // list to apply: "spaces.forget" { spaceId: ms }.
 
 import { agents, terminals, panes, spaces, focused, run, hc, shared, setShared } from "herdr";
@@ -61,7 +61,12 @@ export class Router {
     if (this.c) return this.c;
     const sp = spaces();
     const folders = map(FOLDERS), seen = map(SEEN), auto = map(AUTO);
-    this.c = { sp, folders, seen, auto, folderOf: (s) => folders[s.id] ?? s.folder };
+    this.c = {
+      sp, folders, seen, auto,
+      folderOf: (s) => folders[s.id] ?? s.folder,
+      // Herdr's own name for it (a + space), or still the default name spaces.js gave it.
+      unnamed: (s) => s.named === false || auto[s.id] === s.name,
+    };
     return this.c;
   }
 
@@ -178,7 +183,7 @@ export class Router {
       st.folders[here.id] = norm(dir);
       st.seen[here.id] = 1;
       const name = titled(base(dir));
-      if ((here.named === false || st.auto[here.id]) && name && name !== here.name) run("space.rename", { id: here.id, name });
+      if (this.ctx().unnamed(here) && name && name !== here.name) run("space.rename", { id: here.id, name });
       return false;
     }
     if (o.space) {
