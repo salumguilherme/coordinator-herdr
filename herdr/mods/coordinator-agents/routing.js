@@ -164,6 +164,8 @@ export class Router {
   // An agent started in a terminal that was plain.
   start(job, n, st) {
     const dir = n.cwd.get(job.addr);
+    // A sub-agent (it has a parent terminal) stays in its parent's space (ADR 0001): an agent start does not place it.
+    if (n.all.find((t) => t.address === job.addr)?.parent) return false;
     const here = n.sp.find((s) => s.id === n.member(job.addr));
     if (!n.agentSet.has(job.addr) || !dir || !here) return false;
     const machine = machineOf(job.addr);

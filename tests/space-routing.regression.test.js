@@ -160,4 +160,29 @@ test("F3 a new space at an open space's folder whose agent appears a render late
   assert.deepEqual(host.spaceCloses(), [{ id: "N" }]);
 });
 
+// F5. A sub-agent (a terminal with a parent, ADR 0001) stays in its parent's space: an agent starting in it, in
+// another space's directory or in one no space owns, moves it nowhere and makes no space (SR5(a) and (b) are for terminals with no parent).
+async function subAgentStartsIn(cwd) {
+  const child = (isAgent) => [...resident, { address: "t1", space: "V", cwd, parent: "a1", agent: isAgent }];
+  host.set(scene({ spaces: VC, terminals: child(false), focus: "t1" }));
+  const views = await mountBoth();
+  await settleAll(views);
+  clear();
+  host.set(scene({ spaces: VC, terminals: child(true), focus: "t1" }));
+  await settleAll(views);
+  return views;
+}
+
+test("F5 a sub-agent starting in another open space's directory is not moved out of its parent's space", async () => {
+  await subAgentStartsIn(CH);
+  assert.deepEqual(movesOf(), []);
+  assert.deepEqual(renames(), []);
+});
+
+test("F5 a sub-agent starting in a directory no open space owns is not given a space of its own", async () => {
+  await subAgentStartsIn(NEW_REPO);
+  assert.deepEqual(host.spaceActions("space.new"), []);
+  assert.deepEqual(movesOf(), []);
+});
+
 // END
