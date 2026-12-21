@@ -23,9 +23,12 @@ function find(node, id) {
 // The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
 const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
 
-// Where a space is now: its first terminal's live folder, else where it was made.
+// Where a space is: the folder its first agent started in (recorded by the agents mod, routing.js), else its
+// first terminal's live folder, else where it was made.
 // `ps`: panes(), read once by the caller (each read copies every pane).
 function place(s, ps) {
+  const recorded = shared("routing.folders")?.[s.id];
+  if (recorded) return recorded;
   const tabs = new Set((s.tabs ?? []).map((c) => c.id));
   return ps.find((p) => tabs.has(p.tab) && p.cwd)?.cwd || s.folder;
 }
@@ -147,7 +150,11 @@ export default class Spaces extends View {
       const s = sp.find((x) => x.id === id);
       if (!s || s.named !== false || keep.revived.has(id)) continue;
       const name = names.titled(s.name);
-      if (name && name !== s.name) run("space.rename", { id, name });
+      if (name && name !== s.name) {
+        run("space.rename", { id, name });
+        // Remembered, so the space still counts as unnamed when its first agent names it (routing.js).
+        setShared("routing.auto", { ...(shared("routing.auto") ?? {}), [id]: 1 });
+      }
     }
   }
 
