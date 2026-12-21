@@ -106,6 +106,8 @@ export class Router {
     const n = this.read();
     const c = this.ctx();
     const st = { seen: c.seen, folders: c.folders, auto: c.auto, hold: new Set() };
+    // A move that has taken is no longer "asked": the terminal may be moved to that space again later.
+    for (const [addr, id] of [...this.asked]) if (n.member(addr) === id || !n.paneOf.has(addr)) this.asked.delete(addr);
     if (this.prev) this.detect(n, st);
     this.jobs = this.jobs.filter((job) => Date.now() - job.at < HELD_FOR && this.work(job, n, st));
     this.close(n);

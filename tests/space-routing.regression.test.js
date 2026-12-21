@@ -1,0 +1,108 @@
+// Regression tests for the review fixes of space routing (F1, F2, F3, F5, Q4 of REPORT-sr-review, 21/12/2026).
+// Each test names the behaviour it protects and why the acceptance tests (SR1-SR6) do not reach it.
+// Seams are the acceptance tests': both mods mounted on the fake host; listing read with host.agentRows(view) and
+// host.spaceRows(view); moves with host.moves(); space actions with host.spaceActions(...) and host.spaceCloses();
+// the .git test answered through host.onExec; focus, cwd and agent changes through host.set.
+import { test, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import { host } from "./support/fake-host.js";
+import { world } from "./support/snapshot.js";
+
+const T0 = 1_000_000;
+const CH = "/Users/guis/Claude/coordinator-herdr";
+const VAULT = "/Users/guis/dz/vault-app";
+const NEW_REPO = "/Users/guis/dz/new-repo";
+const ELSEWHERE = "/Users/guis/dz/elsewhere";
+
+let clock;
+let applied;
+
+// Herdr applies a relabel (a move) to the snapshot; the fake host only records it.
+function onHc(argv) {
+  if (argv[0] === "label" && argv.some((x) => x.startsWith("herdr.space="))) {
+    const kv = Object.fromEntries(argv.slice(2).map((x) => x.split(/=(.*)/s).slice(0, 2)));
+    const id = kv["herdr.space"];
+    const owner = host.snapshot.spaces.find((s) => s.id === id);
+    host.set({
+      terminals: host.snapshot.terminals.map((t) => (t.address === argv[1] ? { ...t, labels: { ...t.labels, "herdr.space": id } } : t)),
+      agents: host.snapshot.agents.map((a) => (a.address === argv[1] ? { ...a, space: id, space_name: owner?.name ?? id } : a)),
+    });
+  }
+  return undefined;
+}
+
+beforeEach(() => {
+  host.reset();
+  clock = T0;
+  applied = 0;
+  host.setNow(clock);
+  host.onExec((cmd, args) => (cmd === "test" && args[0] === "-e" ? { code: 1 } : undefined)); // no directory is a git repository
+  host.onHc(onHc);
+});
+
+const tabId = (address) => `${address}-tab`;
+
+// A snapshot: spaces (named true unless said), terminals (agent: false = a plain terminal) and focus.
+function scene({ spaces, terminals = [], focus, kept }) {
+  const ts = terminals.map((t) => ({ ...t, tab: tabId(t.address) }));
+  const sp = spaces.map((s) => ({
+    named: true,
+    ...s,
+    tabs: ts.filter((t) => t.space === s.id).map((t, i) => ({ id: t.tab, name: t.address, named: false, settled: false, index: i + 1 })),
+  }));
+  return world({ spaces: sp, terminals: ts, focus, kept });
+}
+const plain = (address, space, cwd, more = {}) => ({ address, space, cwd, agent: false, ...more });
+const agent = (address, space, cwd, more = {}) => ({ address, space, cwd, ...more });
+
+const mountBoth = async () => [await host.mount("coordinator-spaces"), await host.mount("coordinator-agents")];
+
+// Runs the views for a while after a change: each step moves the clock and draws the views again.
+async function step(views, ms) {
+  clock += ms;
+  host.setNow(clock);
+  for (const v of views) v.render();
+  await host.settle();
+  for (const v of views) v.render();
+  for (const c of host.spaceCloses().slice(applied)) host.set({ spaces: host.snapshot.spaces.filter((s) => s.id !== c.id) });
+  applied = host.spaceCloses().length;
+}
+const settleAll = async (views) => { for (const ms of [100, 1500, 3500]) await step(views, ms); };
+const clear = () => { host.clearActions(); applied = 0; };
+const movesOf = () => host.moves().map(({ terminal, space }) => ({ terminal, space }));
+const renames = () => host.spaceActions("space.rename");
+
+async function groupOf(agentsView, address) {
+  const header = host.agentRows(agentsView).find((r) => r.id === "other-tabs");
+  if (header && /\d$/.test(header.text)) { await agentsView.click("other-tabs"); agentsView.render(); }
+  const row = host.agentRows(agentsView).find((r) => r.id === address || r.id === `tab-${tabId(address)}`);
+  return row ? row.group : null;
+}
+
+const VC = [
+  { id: "V", name: "Vault App", folder: VAULT },
+  { id: "C", name: "Coordinator Herdr", folder: CH },
+];
+const resident = [agent("a1", "V", VAULT), agent("a2", "C", CH)];
+
+// F1. The acceptance tests move a terminal to a space once. A terminal moved to C, then moved away by the person,
+// that meets the same rule again must be moved again: the router must not remember the first move as "already asked".
+test("F1 a terminal moved to a space and later put back elsewhere is moved to that space again", async () => {
+  const at = (space, cwd) => [...resident, plain("t1", space, cwd), plain("t2", "V", VAULT)];
+  host.set(scene({ spaces: VC, terminals: at("V", VAULT), focus: "t1" }));
+  const views = await mountBoth();
+  await settleAll(views);
+  host.set(scene({ spaces: VC, terminals: at("V", CH), focus: "t1" }));
+  await settleAll(views);
+  host.set(scene({ spaces: VC, terminals: at("V", CH), focus: "t2" }));
+  await settleAll(views);
+  assert.deepEqual(movesOf(), [{ terminal: "t1", space: "C" }]); // the first move, taken by Herdr (onHc)
+  // The person moves t1 back to V, focuses it, then leaves it again, its directory still C's.
+  host.set(scene({ spaces: VC, terminals: at("V", CH), focus: "t1" }));
+  await settleAll(views);
+  host.set(scene({ spaces: VC, terminals: at("V", CH), focus: "t2" }));
+  await settleAll(views);
+  assert.deepEqual(movesOf(), [{ terminal: "t1", space: "C" }, { terminal: "t1", space: "C" }]);
+});
+
+// END
