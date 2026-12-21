@@ -27,6 +27,8 @@ const HELD_FOR = 60000;
 const MADE_FOR = 30000;
 
 const bare = (id) => String(id).replace(/^[^/]+\//, "");
+// A tab id in the format Herdr's own are (see newTabId in coordinator-spaces/keep.js).
+const newTabId = () => "tb" + Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const map = (key) => (shared(key) && typeof shared(key) === "object" && !Array.isArray(shared(key)) ? { ...shared(key) } : {});
 // The default name for a directory: "vault-app" becomes "Vault App".
@@ -39,6 +41,7 @@ export class Router {
     this.jobs = []; // changes waiting on an answer
     this.closing = new Set(); // new spaces folded into another, to close once empty
     this.asked = new Map(); // terminal -> the space it was last asked to move to
+    this.tabs = new Map(); // [old tab, target space] -> the new tab id its terminals take
     this.c = null; // this render's reading of the shared maps
   }
 
@@ -199,7 +202,9 @@ export class Router {
     return false;
   }
 
-  // Moves a terminal to a space: its herdr.space label. Asked once until it takes.
+  // Moves a terminal to a space the way Herdr adopts one (it has no command to move a tab across spaces): by
+  // its labels herdr.space and herdr.tab, a new tab id, the same for terminals that shared an old tab.
+  // Asked once until it takes.
   move(address, space, n) {
     if (n.member(address) === space.id) {
       this.asked.delete(address);
@@ -207,7 +212,10 @@ export class Router {
     }
     if (this.asked.get(address) === space.id) return;
     this.asked.set(address, space.id);
-    Promise.resolve(hc(["label", address, "herdr.space=" + bare(space.id)])).catch(() => {});
+    const old = n.paneOf.get(address)?.tab ?? n.all.find((t) => t.address === address)?.labels?.["herdr.tab"] ?? address;
+    const key = JSON.stringify([old, space.id]);
+    if (!this.tabs.has(key)) this.tabs.set(key, newTabId());
+    Promise.resolve(hc(["label", address, "herdr.space=" + bare(space.id), "herdr.tab=" + this.tabs.get(key)])).catch(() => {});
   }
 
   // A folded space closes once no terminal is in it.
