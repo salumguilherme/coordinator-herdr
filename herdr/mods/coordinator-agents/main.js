@@ -10,6 +10,7 @@ import { groupMenu } from "./group-menu.js"; // closeall: the group header's rig
 import { parentOf, spaceOf } from "./membership.js";
 import { headerButton, initNewMenu, loadPrograms, newMenu } from "./new-agent.js";
 import { OTHER_TABS_GROUP, continued, otherTabs, splitTabs, tabRow, tabsSection, treeLines } from "./other-tabs.js";
+import { Router } from "./routing.js";
 import { LABEL, palette, indexOf, nextIndex } from "./colors.js";
 import { agentsWithWaitingAsIdle, waitingAsIdle } from "./waiting.js";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
@@ -88,6 +89,7 @@ export default class Agents extends View {
     if (props()?.sortMenu || props()?.agentMenu) return;
     // closeall: the group menu's own copy of this view: it only reads the lists, to find a group's terminals when asked.
     if (props()?.groupMenu) {
+      this.router = new Router(); // the same grouping as the list's, to find what a group lists
       this.changed = {};
       this.menuHandle = cx.focus_handle();
       this.menuHandle.focus();
@@ -100,6 +102,7 @@ export default class Agents extends View {
     // Colors written but not yet echoed back as labels, by terminal address.
     this.pendingColors = new Map();
     this.listScroll = ScrollHandle.new();
+    this.router = new Router(); // where terminals belong by their directory, and what follows (routing.js)
     this.folded = new Set([OTHER_TABS_GROUP]);
     // Pinned agents whose tabs are shown, by address.
     this.tabsOpen = new Set();
@@ -442,16 +445,27 @@ export default class Agents extends View {
     this.listed = new Map(every.map((a) => [a.address, a.status]));
     const byPriority = sortOf().id === "priority";
     const { pinned, rest, rankOf } = this.ordered(all, false);
-    const { ownedBy, rest: unownedTabs } = splitTabs(otherTabs(), pinned);
+    this.router.fresh();
+    const { ownedBy, bySpace, rest: unownedTabs } = this.tabPlan(pinned, false, byPriority);
     let members;
-    if (id === OTHER_TABS_GROUP) members = unownedTabs;
+    // A tab still waiting for its directory's answer is in no group here: Close All never takes it by mistake.
+    if (id === OTHER_TABS_GROUP) members = unownedTabs.filter((o) => !o.pending);
     else if (id === "pinned") members = [...pinned, ...pinned.flatMap((a) => ownedBy.get(a.address) ?? [])];
-    else members = rest.filter((a) => (byPriority ? `sec-${rankOf(a) || RANK.idle}` : spaceGroup(all, a)) === id);
+    else members = [...rest.filter((a) => (byPriority ? `sec-${rankOf(a) || RANK.idle}` : spaceGroup(all, a)) === id), ...(bySpace.get(id) ?? [])];
     return members.flatMap((m) => {
       if (m.other) return [{ tab: m.tab.id }];
       const subs = this.tree(all, m.address).map((s) => (s.t.pane ? { pane: s.t.pane } : { terminal: s.t.address }));
       return [m.pane ? { pane: m.pane } : { terminal: m.address }, ...subs];
     });
+  }
+
+  // Where the tabs with no agent are listed: under a pinned agent, in their space's group (bySpace, by group id),
+  // or in Other tabs. By priority there are no space groups, so they all stay in Other tabs.
+  tabPlan(pinned, collapsed, byPriority) {
+    if (collapsed) return { ownedBy: new Map(), bySpace: new Map(), rest: [] };
+    const plan = splitTabs(otherTabs(this.router), pinned);
+    if (!byPriority) return plan;
+    return { ownedBy: plan.ownedBy, bySpace: new Map(), rest: [...plan.rest, ...[...plan.bySpace.values()].flat()] };
   }
 
   sortMenu(t) {
@@ -556,7 +570,10 @@ export default class Agents extends View {
     if (props()?.sortMenu) return this.sortMenu(t);
     if (props()?.agentMenu) return this.agentMenu(t, props().agentMenu);
     if (props()?.newMenu) return newMenu(t, this);
-    if (props()?.groupMenu) return groupMenu(t, this); // closeall:
+    if (props()?.groupMenu) {
+      this.router.attach(cx);
+      return groupMenu(t, this); // closeall:
+    }
     if (isJumper()) return this.jumper(t);
     const collapsed = narrow();
     const sort = sortOf();
@@ -578,7 +595,8 @@ export default class Agents extends View {
     const { list, pinned, rest, rankOf } = this.ordered(all, collapsed);
     setAgentOrder(list.map((a) => a.address));
 
-    const { ownedBy, rest: unownedTabs } = collapsed ? { ownedBy: new Map(), rest: [] } : splitTabs(otherTabs(), pinned);
+    this.router.run(cx);
+    const { ownedBy, bySpace, rest: unownedTabs } = this.tabPlan(pinned, collapsed, byPriority);
     const withKids = (a, i) => {
       const subs = collapsed ? [] : this.tree(all, a.address);
       const r = row(a, i, subs);
@@ -716,6 +734,13 @@ export default class Agents extends View {
       const home = unassigned ? groups.find((g) => g.id === id) : groups.at(-1)?.id === id && groups.at(-1);
       if (home) home.members.push(a);
       else groups.push({ id, label: byPriority ? SECTION[r] : unassigned ? "Unassigned" : a.space_name || "", status: byPriority ? SECTION_STATUS[r] : null, members: [a], space: !byPriority && !unassigned }); // names: a space header is drawn as the alias
+    }
+    // Tabs with no agent go in the group of the space that owns their directory, after its agents; a space with none has a group for them.
+    const order = spaces().map((s) => `sp-${s.id}`);
+    for (const [id, tabs] of [...bySpace].sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))) {
+      const home = groups.find((g) => g.id === id);
+      if (home) home.members.push(...tabs);
+      else groups.push({ id, label: tabs[0].listed.name, status: null, members: tabs, space: true }); // names: a space header is drawn as the alias
     }
     // Agents with no verified space are listed together after the spaces, outside every space's Close All.
     const lastUnassigned = groups.findIndex((g) => g.id === UNASSIGNED_GROUP);

@@ -10,7 +10,10 @@ export const OTHER_TABS_GROUP = "other-tabs";
 // Tabs with no agent, in space order: they have no row in the agents list.
 // Two in one space that would read the same get their position added.
 // A settled tab (put away on this screen) is left out unless it is the shown one.
-export function otherTabs() {
+// With a router (routing.js) each tab also says where it is listed: `listed` is the space whose group
+// holds it (null: Other tabs), by the directory it is in; `legacy` is a tab with no directory to go by,
+// which stays with the space it is in; `pending` waits for a git answer.
+export function otherTabs(router = null) {
   const shownTab = focused()?.tab;
   const agentTabs = new Set(agents().map((a) => a.tab));
   const leads = leadPanes(panes());
@@ -21,18 +24,23 @@ export function otherTabs() {
       const named = title(tab, lead);
       const folder = lead?.cwd?.replace(/\/+$/, "").split("/").pop();
       const name = /^\d+$/.test(named) ? [lead?.program?.name, folder].filter(Boolean).join(" · ") || named : named;
-      return { other: true, status: null, address: tab.id, tab, space, lead, name };
+      const at = router?.listing(tab, lead, space) ?? { space, legacy: true };
+      return { other: true, status: null, address: tab.id, tab, space, lead, name, listed: at.space, legacy: Boolean(at.legacy), pending: Boolean(at.pending) };
     }));
   const readings = Map.groupBy(found, (o) => `${o.space.id}\u0000${o.name}`);
   return found.map((o) => (readings.get(`${o.space.id}\u0000${o.name}`).length > 1 ? { ...o, name: `${o.name} #${o.tab.index}` } : o));
 }
 
-// Splits the tabs: those of a pinned agent's space go under its first pinned agent, the rest stay for one "Other tabs" group.
+// Splits the tabs: those listed under a pinned agent's space go under its first pinned agent; the others listed
+// under a space go in that space's group (bySpace, by group id); the rest stay for one "Other tabs" group.
 export function splitTabs(tabs, pinned) {
   const owner = new Map();
   for (const a of pinned) if (!owner.has(a.space)) owner.set(a.space, a.address);
-  const ownedBy = Map.groupBy(tabs.filter((o) => owner.has(o.space.id)), (o) => owner.get(o.space.id));
-  return { ownedBy, rest: tabs.filter((o) => !owner.has(o.space.id)) };
+  const pinnedHere = (o) => o.listed && owner.has(o.listed.id);
+  const ownedBy = Map.groupBy(tabs.filter(pinnedHere), (o) => owner.get(o.listed.id));
+  const loose = tabs.filter((o) => !pinnedHere(o));
+  const bySpace = Map.groupBy(loose.filter((o) => o.listed && !o.legacy), (o) => `sp-${o.listed.id}`);
+  return { ownedBy, bySpace, rest: loose.filter((o) => !o.listed || o.legacy) };
 }
 
 // The tree lines in front of a nested row.
