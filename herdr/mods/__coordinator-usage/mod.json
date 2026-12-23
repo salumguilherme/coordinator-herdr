@@ -1,0 +1,22 @@
+{
+  "place": "none",
+  "title": "Session usage",
+  "palette": [
+    {
+      "title": "Session usage",
+      "command": "mod.open",
+      "args": {
+        "name": "coordinator-usage"
+      },
+      "group": "Usage",
+      "words": "tokens cost subagents session tree"
+    }
+  ],
+  "overlay": {
+    "kind": "popup",
+    "at": "top",
+    "offset": 40,
+    "width": 560,
+    "height": 0.7
+  }
+}
