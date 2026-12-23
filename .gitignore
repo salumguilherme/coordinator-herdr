@@ -1,3 +1,6 @@
 # Written by `herdr-app check`
 herdr/mods/*/gpui-kit.d.ts
 herdr/mods/*/jsconfig.json
+
+# Python bytecode
+__pycache__/
