@@ -36,8 +36,11 @@ that must have a parent:
 ```
 
 It uses the terminal in `HC_TERMINAL_ID` as the parent, and a child for another
-space outlives that parent. It does not check that the space id exists. To find
-a space id, read the `herdr.space` label in `hc get <terminal>`.
+space outlives that parent. A parent with no space label counts as being in
+another space, so its child outlives it. `--space` is for agents: a plain
+terminal is listed by its directory and moves to the space that owns it when it
+loses focus. The script does not check that the space id exists. To find a space
+id, read the `herdr.space` label in `hc get <terminal>`.
 
 To make every Claude Code session do this inside Herdr, add a rule to
 `~/.claude/CLAUDE.md` that applies when `$HC_TERMINAL_ID` is set. Each
