@@ -40,6 +40,6 @@ test("Close All closes the agent", async () => {
 });
 ```
 
-`issue-7.acceptance.test.js` runs `launch-child.sh` against a stub `hc` on PATH and reads its exit code, stderr and `hc` calls.
+`issue-7.acceptance.test.js` runs `launch-child.sh` against a stub `hc` on PATH and reads its exit code, stderr and `hc` calls; `issue-7.inner.test.js` covers its other paths the same way.
 
 The live Herdr smoke tests are not part of this harness: they are skipped unless `HERDR_LIVE=1`. Independent cross-space child lifetime is `issue-7.live.test.js`.
