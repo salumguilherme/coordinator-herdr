@@ -223,6 +223,7 @@ The root also sets `"preview": "layouts/coordinator.png"`, the picture Herdr's s
   - `main.js` draws the list, the jumper, the agent menu and the sort menu.
   - `colors.js` exports `LABEL` as `"herdr.color"` and `COUNT` as 12. It also exports `palette(t)`, `indexOf(label)` and `nextIndex(used)`.
   - `tile.js` exports `spaceTile(t, { id, name, color, icon })`. It draws the tile with `window.paint_path`. With `icon`, it draws an SVG in place of the letter.
+  - `launch-child.sh` starts a child that requires a parent, optionally in another space.
   - `mod.json` sets `"place": "none"` and `"title": "Agents"`. It also sets the overlay that `mod.open` uses, `{ "kind": "popup", "at": "top", "offset": 40, "width": 560, "height": 0.8 }`.
 - `mods/coordinator-spaces/` is a clone of the shipped `spaces` mod. Its `tile.js` is its own copy of the tile, without the `icon` argument.
 - `mods/coordinator-topbar/` is a clone of the shipped `workspace-chrome` mod. Its `main.js` draws only the top row.

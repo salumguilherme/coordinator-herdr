@@ -28,6 +28,20 @@ hc run --bg --name checkout-form --outlive-parent -- claude --model sonnet "<bri
   process and have no terminal, so they never show in the sidebar. Only
   children started with `hc run` do.
 
+Use `launch-child.sh` for a child that goes in another space, or for a launch
+that must have a parent:
+
+```sh
+~/.config/herdr-app/mods/coordinator-agents/launch-child.sh --space <space id> --bg --name checkout-form -- claude --model sonnet "<brief>"
+```
+
+It uses the terminal in `HC_TERMINAL_ID` as the parent, and a child for another
+space outlives that parent. A parent with no space label counts as being in
+another space, so its child outlives it. `--space` is for agents: a plain
+terminal is listed by its directory and moves to the space that owns it when it
+loses focus. The script does not check that the space id exists. To find a space
+id, read the `herdr.space` label in `hc get <terminal>`.
+
 To make every Claude Code session do this inside Herdr, add a rule to
 `~/.claude/CLAUDE.md` that applies when `$HC_TERMINAL_ID` is set. Each
 child is a full Claude Code session, so it loads your whole fixed context
